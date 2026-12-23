@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { resetAll, set, stores } from '../api/db'
 import { buildDemoProject } from '../api/seed'
-import { setPlan, signIn } from '../api/user'
+import { signInAs } from '../test/fakeUser'
 import { useLang } from '../i18n'
 import { Toaster } from '../ui/Toast'
 import EditorPage from './EditorPage'
@@ -25,8 +25,7 @@ const mount = (id: string) => render(<>
 let id = ''
 beforeEach(async () => {
   await resetAll()
-  await signIn('t@skyreel.local')
-  await setPlan('free')
+  signInAs('day')
   localStorage.removeItem('skyreel.editor.layout')
   useLang.getState().setLang('vi')
   const p = buildDemoProject()
@@ -57,13 +56,13 @@ it('đổi tên tại chỗ rồi hoàn tác bằng Ctrl+Z', async () => {
   expect(useEditor.getState().project!.name).toBe(old)
 })
 
-it('xuất video: gói miễn phí khoá 1080p/4K, bấm Xuất báo đang hoàn thiện', async () => {
+it('xuất video: gói Ngày khoá 1080p/4K, bấm Xuất báo đang hoàn thiện', async () => {
   mount(id)
   await userEvent.click(await screen.findByRole('button', { name: 'Xuất video' }))
   const dlg = await screen.findByRole('dialog', { name: 'Xuất video' })
   expect(await screen.findByRole('radio', { name: '720p' })).toBeChecked()
   expect(screen.getByRole('radio', { name: '4K' })).toBeDisabled()
-  expect(dlg).toHaveTextContent('Gói Miễn phí')
+  expect(dlg).toHaveTextContent('Gói Ngày')
   await userEvent.click(screen.getByRole('button', { name: 'Xuất' }))
   expect(await screen.findByText('Tính năng xuất đang hoàn thiện')).toBeInTheDocument()
 })

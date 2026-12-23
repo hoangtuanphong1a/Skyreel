@@ -1,0 +1,215 @@
+// Backend SkyReel: tài khoản (admin cấp, không tự đăng ký), gói dịch vụ, cài đặt, nhật ký.
+// Dự án và ảnh hiện vẫn lưu trong trình duyệt (IndexedDB) của người dùng.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  SUPERADMIN
+  ADMIN
+  USER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  BANNED
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGIN_FAILED
+}
+
+model User {
+  id            Int            @id @default(autoincrement())
+  fullName      String?
+  email         String?        @unique
+  phone         String?
+  username      String         @unique
+  passwordHash  String
+  role          UserRole       @default(USER)
+  status        UserStatus     @default(ACTIVE)
+  tokenVersion  Int            @default(0)
+  lastLoginAt   DateTime?
+  refreshTokens RefreshToken[]
+  // Gói đang dùng (bản sao từ lượt đăng ký mới nhất để kiểm nhanh)
+  planCode      String?
+  planExpiresAt DateTime?
+  subscriptions Subscription[]
+  orders        Order[]
+  tags          UserTag[]
+  crmTasks      CrmTask[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model RefreshToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  tokenHash String    @db.Text
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// Gói dịch vụ. Admin sửa giá và quyền lợi trong trang quản trị.
+model Plan {
+  code         String   @id
+  name         String
+  tagline      String?
+  priceVnd     Int
+  // Giá gốc để hiện phần tiết kiệm (vd. gói năm so với 12 tháng)
+  compareVnd   Int?
+  durationDays Int
+  maxProjects  Int?
+  maxSeconds   Int
+  resolutions  String[]
+  watermark    Boolean  @default(false)
+  aiClips      Int      @default(0)
+  brand        Boolean  @default(false)
+  // no | yes | multi: làm video cho khách hàng
+  clientWork   String   @default("no")
+  storageMb    Int
+  highlight    Boolean  @default(false)
+  active       Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// Mỗi lần admin cấp hoặc gia hạn gói cho một tài khoản.
+model Subscription {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  planCode  String
+  startsAt  DateTime
+  endsAt    DateTime
+  priceVnd  Int
+  note      String?  @db.VarChar(500)
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model WebsiteSetting {
+  id Int @id @default(autoincrement())
+
+  siteName String?
+  email    String?
+  phone    String?
+
+  // Link Zalo của người quản lý + ảnh QR (data URL, admin tải lên).
+  zaloUrl     String?
+  zaloQrImage String? @db.Text
+
+  facebookUrl String?
+  tiktokUrl   String?
+
+  // Tài khoản nhận chuyển khoản mua gói (hiện trên trang thanh toán, mã QR theo chuẩn VietQR).
+  bankCode    String? // mã ngân hàng VietQR, vd. VCB, MB, TCB
+  bankAccount String?
+  bankHolder  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id         Int         @id @default(autoincrement())
+  userId     Int?
+  username   String?
+  action     AuditAction
+  entityType String
+  entityId   String?
+  summary    String      @db.VarChar(500)
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?     @db.VarChar(512)
+  device     String?     @db.VarChar(191)
+  deviceType String?     @db.VarChar(16)
+  createdAt  DateTime    @default(now())
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+  EXPIRED
+}
+
+/// Đơn mua gói. Khách chuyển khoản kèm mã `code`; xác nhận (webhook ngân hàng hoặc admin) thì cấp gói.
+model Order {
+  id        Int         @id @default(autoincrement())
+  code      String      @unique
+  userId    Int
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planCode  String
+  periods   Int         @default(1)
+  amountVnd Int
+  status    OrderStatus @default(PENDING)
+  expiresAt DateTime
+  paidAt    DateTime?
+  paidVia   String? // webhook | admin:<username>
+  bankRef   String? // mã giao dịch ngân hàng (chống xử lý trùng)
+  note      String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+}
+
+/// CRM: thẻ phân loại khách (vd. Môi giới, Chủ đầu tư, Cần gọi lại).
+model Tag {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  color     String    @default("#0077b6")
+  users     UserTag[]
+  createdAt DateTime  @default(now())
+}
+
+model UserTag {
+  userId Int
+  tagId  Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([userId, tagId])
+}
+
+/// CRM: việc cần làm với một khách (gọi lại, nhắc gia hạn, gửi video mẫu...).
+model CrmTask {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  dueAt     DateTime?
+  doneAt    DateTime?
+  createdBy String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([doneAt, dueAt])
+}

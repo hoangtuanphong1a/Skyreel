@@ -2,15 +2,14 @@ import { Check, ImageSquare } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { addAsset, getAssetUrl, storageUsedBytes } from '../api/assets'
-import { PLAN_ORDER, PLANS } from '../api/plans'
 import { listProjects } from '../api/projects'
-import { setPlan, updateUser } from '../api/user'
-import { UploadError, type PlanId } from '../api/types'
+import { ApiError } from '../api/http'
+import { updateUser } from '../api/user'
+import { UploadError } from '../api/types'
 import { useUser } from '../app/session'
 import { cx, formatBytes } from '../lib/format'
 import { Button } from '../ui/Button'
 import { Badge } from '../ui/Chip'
-import { Dropdown } from '../ui/Dropdown'
 import { Field } from '../ui/Field'
 import { toast } from '../ui/Toast'
 import { LangSwitch } from '../ui/LangSwitch'
@@ -35,7 +34,7 @@ function Section({ title, children, desc }: { title: string; desc?: string; chil
 
 export function AccountPage() {
   const { user, plan } = useUser()
-  const { t, tc, vnd } = useT()
+  const { t, tc, date } = useT()
   const [name, setName] = useState('')
   const [company, setCompany] = useState('')
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
@@ -47,7 +46,7 @@ export function AccountPage() {
     setName(user.name); setCompany(user.brand.company)
     if (user.brand.logoAssetId) getAssetUrl(user.brand.logoAssetId).then(setLogoUrl)
   }, [user])
-  useEffect(() => { Promise.all([listProjects(), storageUsedBytes()]).then(([p, b]) => setUsage({ projects: p.length, bytes: b })) }, [user?.plan])
+  useEffect(() => { Promise.all([listProjects(), storageUsedBytes()]).then(([p, b]) => setUsage({ projects: p.length, bytes: b })) }, [user?.planCode])
 
   if (!user) return null
 
@@ -59,8 +58,10 @@ export function AccountPage() {
         <Section title={t('account.info')}>
           <div className="grid max-w-lg gap-4">
             <Field label={t('account.name')} value={name} onChange={(e) => setName(e.target.value)} />
-            <Field label="Email" value={user.email} readOnly hint={t('account.emailHint')} />
-            <Button className="self-start" disabled={!name.trim() || name === user.name} onClick={async () => { await updateUser({ name: name.trim() }); toast(t('account.saved'), 'success') }}>{t('account.saveInfo')}</Button>
+            <Field label={t('login.username')} value={user.username} readOnly hint={t('account.usernameHint')} />
+            <Button className="self-start" disabled={!name.trim() || name === user.name} onClick={async () => {
+              try { await updateUser({ name: name.trim() }); toast(t('account.saved'), 'success') } catch (err) { toast(err instanceof ApiError ? tc(err.message) : t('login.failed'), 'error') }
+            }}>{t('account.saveInfo')}</Button>
           </div>
         </Section>
 
@@ -103,7 +104,7 @@ export function AccountPage() {
           <div className="max-w-lg">
             <div className="flex items-center gap-3">
               <Badge tone="accent">{t('common.plan', { name: tc(plan.name) })}</Badge>
-              <span className="num text-sm text-fg-2">{vnd(plan.priceVnd)}{t('common.perMonth')}</span>
+              <span className="num text-sm text-fg-2">{user.role !== 'USER' ? t('account.staffPlan') : plan.id === 'free' ? t('account.freePlan') : user.planExpiresAt ? t('pricing.until', { d: date(user.planExpiresAt) }) : null}</span>
               <Link to="/bang-gia" className="ml-auto text-sm font-medium text-accent hover:underline">{t('common.seePricing')}</Link>
             </div>
             <dl className="mt-5 grid grid-cols-2 gap-4">
@@ -117,9 +118,6 @@ export function AccountPage() {
           <LangSwitch className="self-start w-fit" />
         </Section>
 
-        <Section title={t('account.demo')} desc={t('account.demoDesc')}>
-          <Dropdown<PlanId> label={t('account.demoSwitch')} showLabel value={user.plan} onChange={async (v) => { await setPlan(v); toast(t('account.switched', { name: tc(PLANS[v].name) }), 'success') }} options={PLAN_ORDER.map((id) => ({ value: id, label: tc(PLANS[id].name), hint: vnd(PLANS[id].priceVnd) + t('common.perMonth') }))} />
-        </Section>
       </div>
     </div>
   )

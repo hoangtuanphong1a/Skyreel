@@ -288,7 +288,7 @@ export function HomePage() {
           {fileErr && <p className="text-xs text-danger">{fileErr}</p>}
           {limit && <LimitNotice message={limit} />}
           <p className="text-center text-xs text-fg-3">
-            {t('home.planNote', { name: tc(plan.name), sec: plan.maxSeconds, exp: tc(plan.exportLabel) })} <Link to="/bang-gia" className="font-medium text-sky hover:underline">{t('home.seePlans')}</Link>
+            {t('home.planNote', { name: tc(plan.name), sec: plan.maxSeconds, exp: plan.exportLabel })} <Link to="/bang-gia" className="font-medium text-sky hover:underline">{t('home.seePlans')}</Link>
           </p>
         </div>
       </section>

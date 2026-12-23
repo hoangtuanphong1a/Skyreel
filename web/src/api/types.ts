@@ -110,11 +110,17 @@ export interface Asset {
   createdAt: number
 }
 
-export type PlanId = 'free' | 'basic' | 'pro' | 'agency'
+/** 'free' = chưa mua gói hoặc gói đã hết hạn: dùng được editor với hạn mức nhỏ, có logo SkyReel. */
+export type PlanId = 'free' | 'day' | 'week' | 'month' | 'year'
+export type PaidPlanId = Exclude<PlanId, 'free'>
 export interface Plan {
   id: PlanId
   name: string
+  tagline: string
   priceVnd: number
+  /** giá gốc để so (gói năm = 12 x gói tháng) */
+  compareVnd: number | null
+  durationDays: number
   maxProjects: number | null
   maxSeconds: number
   exportLabel: string
@@ -124,13 +130,22 @@ export interface Plan {
   brand: boolean
   clientWork: 'no' | 'yes' | 'multi'
   storageMb: number
+  highlight: boolean
 }
 
+export type Role = 'SUPERADMIN' | 'ADMIN' | 'USER'
+
 export interface User {
+  /** id số bên server, đổi sang chuỗi */
   id: string
+  username: string
   name: string
-  email: string
-  plan: PlanId
+  email: string | null
+  role: Role
+  planCode: PaidPlanId | null
+  /** ISO */
+  planExpiresAt: string | null
+  /** lưu trên máy theo từng tài khoản */
   brand: { company: string; color: string; logoAssetId?: string }
 }
 

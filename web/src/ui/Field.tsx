@@ -6,10 +6,12 @@ interface Props extends InputHTMLAttributes<HTMLInputElement> {
   hint?: string
   error?: string
   suffix?: ReactNode
+  /** Lớp thêm cho chính ô input (vd trang đăng nhập cần ô cao, sáng hơn). */
+  inputClassName?: string
 }
 
 /** Ô nhập có nhãn ở trên, lỗi ở dưới. */
-export const Field = forwardRef<HTMLInputElement, Props>(function Field({ label, hint, error, suffix, className, id, ...rest }, ref) {
+export const Field = forwardRef<HTMLInputElement, Props>(function Field({ label, hint, error, suffix, className, inputClassName, id, ...rest }, ref) {
   const auto = useId()
   const fid = id ?? auto
   return (
@@ -25,6 +27,7 @@ export const Field = forwardRef<HTMLInputElement, Props>(function Field({ label,
             'h-10 w-full rounded-ctl border bg-surface px-3 text-sm text-fg placeholder:text-fg-3 focus:border-accent focus:outline-none',
             error ? 'border-danger' : 'border-line',
             suffix ? 'pr-10' : '',
+            inputClassName,
           )}
           {...rest}
         />

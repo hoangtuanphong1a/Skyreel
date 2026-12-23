@@ -1,0 +1,87 @@
+/**
+ * Gọi API server SkyReel (NestJS, tiền tố /api/v1).
+ * Access token giữ trong bộ nhớ; refresh token nằm trong cookie httpOnly do server đặt,
+ * nên tải lại trang chỉ cần gọi refresh() để lấy access token mới.
+ */
+const BASE: string = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api/v1'
+
+let token: string | null = null
+export const setToken = (t: string | null) => { token = t }
+export const hasToken = () => token !== null
+
+export class ApiError extends Error {
+  name = 'ApiError'
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
+interface Envelope<T> { status: string; message?: string | string[]; data: T }
+
+function messageOf(body: unknown, status: number): string {
+  const m = (body as Envelope<unknown> | null)?.message
+  if (Array.isArray(m)) return m[0] ?? 'Lỗi máy chủ'
+  if (typeof m === 'string' && m) return m
+  return status === 0 ? 'Không kết nối được máy chủ' : 'Lỗi máy chủ'
+}
+
+async function send(path: string, method: string, body: unknown): Promise<Response> {
+  const headers: Record<string, string> = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (token) headers.Authorization = `Bearer ${token}`
+  return fetch(BASE + path, { method, headers, credentials: 'include', body: body === undefined ? undefined : JSON.stringify(body) })
+}
+
+let refreshing: Promise<boolean> | null = null
+
+/** Đổi cookie refresh lấy access token mới. Trả false khi chưa đăng nhập hoặc phiên đã hết. */
+export function refresh(): Promise<boolean> {
+  refreshing ??= (async () => {
+    try {
+      const res = await send('/auth/refresh', 'POST', {})
+      if (!res.ok) { token = null; return false }
+      const json = (await res.json()) as Envelope<{ accessToken: string }>
+      token = json.data.accessToken
+      return true
+    } catch {
+      token = null
+      return false
+    } finally {
+      refreshing = null
+    }
+  })()
+  return refreshing
+}
+
+export interface ApiOptions { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown }
+
+export interface PageMeta { page: number; limit: number; total: number; totalPages: number }
+
+async function request<T>(path: string, opts: ApiOptions): Promise<Envelope<T> & { meta?: PageMeta }> {
+  const method = opts.method ?? 'GET'
+  let res: Response
+  try {
+    res = await send(path, method, opts.body)
+    if (res.status === 401 && token && path !== '/auth/login' && path !== '/auth/refresh') {
+      if (await refresh()) res = await send(path, method, opts.body)
+    }
+  } catch {
+    throw new ApiError(messageOf(null, 0), 0)
+  }
+  const json = (await res.json().catch(() => null)) as (Envelope<T> & { meta?: PageMeta }) | null
+  if (!res.ok) throw new ApiError(messageOf(json, res.status), res.status)
+  return json as Envelope<T> & { meta?: PageMeta }
+}
+
+/** Trả về phần `data` của phản hồi. Gặp 401 thì thử refresh một lần rồi gọi lại. */
+export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
+  return (await request<T>(path, opts)).data
+}
+
+/** Như api() nhưng giữ cả `meta` phân trang. */
+export async function apiPage<T>(path: string, opts: ApiOptions = {}): Promise<{ data: T; meta: PageMeta }> {
+  const r = await request<T>(path, opts)
+  return { data: r.data, meta: r.meta ?? { page: 1, limit: 0, total: 0, totalPages: 1 } }
+}

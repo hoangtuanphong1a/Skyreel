@@ -52,6 +52,7 @@ export function useT() {
     tc: (text: string) => translateContent(lang, text),
     num: (n: number, decimals = 0) => formatNum(lang, n, decimals),
     vnd: (n: number) => (lang === 'en' ? `${formatNum(lang, n)} ₫` : `${formatNum(lang, n)}đ`),
+    date: (v: string | number) => new Date(v).toLocaleDateString(lang === 'en' ? 'en-GB' : 'vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }),
     secs: (s: number) => (s < 60 ? translate(lang, 'common.seconds', { n: s }) : s % 60 === 0 ? translate(lang, 'common.minutes', { n: s / 60 }) : translate(lang, 'common.minSec', { m: Math.floor(s / 60), s: s % 60 })),
   }), [lang])
 }

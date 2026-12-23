@@ -1,8 +1,9 @@
-import { CaretDown, List, Plus, SignOut, Tag, UserCircle, X } from '@phosphor-icons/react'
+import { CaretDown, List, Plus, ShieldCheck, SignOut, Tag, UserCircle, X } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { listProjects } from '../api/projects'
+import { isStaff } from '../api/plans'
 import { signOut } from '../api/user'
 import { useT, type Key } from '../i18n'
 import { cx } from '../lib/format'
@@ -22,7 +23,7 @@ const NAV: { to: string; label: Key; end?: boolean }[] = [
 
 function AccountMenu() {
   const { user, plan } = useUser()
-  const { t, tc } = useT()
+  const { t, tc, date } = useT()
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState<number | null>(null)
   const ref = useRef<HTMLDivElement>(null)
@@ -56,11 +57,12 @@ function AccountMenu() {
         <div role="menu" className="absolute right-0 top-full z-40 mt-2 w-64 rounded-card border border-line bg-surface p-1.5 shadow-pop">
           <div className="px-2.5 py-2">
             <p className="truncate text-sm font-semibold">{user.name}</p>
-            <p className="truncate text-xs text-fg-3">{user.email}</p>
+            <p className="truncate text-xs text-fg-3">@{user.username}</p>
             <div className="mt-2 flex items-center justify-between text-xs text-fg-2">
               <Badge tone="accent">{t('common.plan', { name: tc(plan.name) })}</Badge>
               <span className="num">{t('nav.projectCount', { n: count ?? '-', max: plan.maxProjects ?? '∞' })}</span>
             </div>
+            {user.role === 'USER' && user.planExpiresAt && plan.id !== 'free' && <p className="num mt-1.5 text-xs text-fg-3">{t('pricing.until', { d: date(user.planExpiresAt) })}</p>}
           </div>
           <div className="my-1 h-px bg-line" />
           <button role="menuitem" type="button" onClick={() => { setOpen(false); nav('/tai-khoan') }} className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-2 text-sm hover:bg-surface-2">
@@ -69,6 +71,11 @@ function AccountMenu() {
           <button role="menuitem" type="button" onClick={() => { setOpen(false); nav('/bang-gia') }} className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-2 text-sm hover:bg-surface-2">
             <Tag size={16} /> {t('nav.pricing')}
           </button>
+          {isStaff(user) && (
+            <button role="menuitem" type="button" onClick={() => { setOpen(false); nav('/quan-tri') }} className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-2 text-sm hover:bg-surface-2">
+              <ShieldCheck size={16} /> {t('nav.admin')}
+            </button>
+          )}
           <button role="menuitem" type="button" onClick={async () => { await signOut(); nav('/dang-nhap') }} className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-2 text-sm text-fg-2 hover:bg-surface-2">
             <SignOut size={16} /> {t('nav.signOut')}
           </button>

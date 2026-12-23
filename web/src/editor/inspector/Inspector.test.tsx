@@ -3,7 +3,7 @@ import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router'
 import { resetAll, set, stores } from '../../api/db'
 import { buildDemoProject } from '../../api/seed'
-import { signIn } from '../../api/user'
+import { signInAs } from '../../test/fakeUser'
 import { useLang } from '../../i18n'
 import { useEditor } from '../store'
 import { normalize } from '../timeline'
@@ -24,7 +24,7 @@ async function open(stretch = 0) {
 
 beforeEach(async () => {
   await resetAll()
-  await signIn('t@skyreel.local')
+  signInAs('day')
   useLang.getState().setLang('vi')
   st().reset()
 })
@@ -58,10 +58,10 @@ it('chọn cảnh bản đồ: thấy độ cao, nghiêng, hướng nhìn; sửa
   expect(after.kind === 'map' && after.keys.some((k) => Math.abs(k.t - 1) < 0.01 && k.altitude === 900)).toBe(true)
 })
 
-it('không chọn gì, gói miễn phí, dự án 25s: cảnh báo vượt gói', async () => {
-  await open(10)
+it('không chọn gì, gói Ngày, dự án 35s: cảnh báo vượt gói', async () => {
+  await open(20)
   render(<Inspector />)
-  expect(await screen.findByText(/Gói Miễn phí chỉ xuất tối đa 15 giây/)).toBeInTheDocument()
+  expect(await screen.findByText(/Gói Ngày chỉ xuất tối đa 30 giây/)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Xem bảng giá' })).toHaveAttribute('href', '/bang-gia')
 })
 

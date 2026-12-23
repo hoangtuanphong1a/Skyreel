@@ -4,11 +4,11 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { resetAll } from '../api/db'
 import * as geo from '../api/geo'
 import { getProject } from '../api/projects'
-import { signIn } from '../api/user'
+import { signInAs } from '../test/fakeUser'
 import { useLang } from '../i18n'
 import { HomePage } from './HomePage'
 
-beforeEach(async () => { await resetAll(); await signIn('t@skyreel.local') })
+beforeEach(async () => { await resetAll(); signInAs('month') })
 afterEach(() => { act(() => useLang.getState().setLang('vi')) })
 
 it('mô tả + vị trí → dựng bản nháp có số liệu rồi mở editor', async () => {

@@ -3,13 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { resetAll } from '../api/db'
 import * as projects from '../api/projects'
-import { setPlan, signIn } from '../api/user'
+import { signInAs } from '../test/fakeUser'
 import { ProjectsPage } from './ProjectsPage'
 
 const mount = () => render(<RouterProvider router={createMemoryRouter([{ path: '/du-an', element: <ProjectsPage /> }, { path: '*', element: <div /> }], { initialEntries: ['/du-an'] })} />)
 const base = { address: 'x', center: [107, 10.8] as [number, number], templateId: 've-tinh-can-ho' }
 
-beforeEach(async () => { await resetAll(); await signIn('t@skyreel.local'); await setPlan('pro'); vi.restoreAllMocks() })
+beforeEach(async () => { await resetAll(); signInAs('month'); vi.restoreAllMocks() })
 
 it('tìm không phân biệt dấu', async () => {
   await projects.createProject({ ...base, name: 'Căn hộ Đồng Nai' })

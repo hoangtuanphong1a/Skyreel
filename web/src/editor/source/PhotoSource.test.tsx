@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { resetAll, set, stores } from '../../api/db'
 import { buildDemoProject } from '../../api/seed'
-import { signIn } from '../../api/user'
+import { signInAs } from '../../test/fakeUser'
 import { useLang } from '../../i18n'
 import { useEditor } from '../store'
 import { PhotoSource } from './PhotoSource'
@@ -15,7 +15,7 @@ beforeAll(() => {
 
 beforeEach(async () => {
   await resetAll()
-  await signIn('t@skyreel.local')
+  signInAs('month')
   useLang.getState().setLang('vi')
   st().reset()
   const p = buildDemoProject()

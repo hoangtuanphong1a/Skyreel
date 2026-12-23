@@ -99,14 +99,14 @@ export function ExportDialog() {
 
         {plan && (
           <div className="flex flex-col gap-1.5 text-xs text-fg-2">
-            <p>{t('editor.exportDlg.plan', { plan: tc(plan.name), label: tc(plan.exportLabel) })}</p>
+            <p>{t('editor.exportDlg.plan', { plan: tc(plan.name), label: plan.exportLabel })}{plan.watermark && ` ${t('plan.watermarkNote')}`}</p>
             {tooLong && (
               <p role="alert" className="flex items-start gap-1.5 text-danger">
                 <WarningCircle size={15} className="mt-px shrink-0" />
                 {t('editor.exportDlg.over', { len: secs(Math.round(dur)), plan: tc(plan.name), max: secs(plan.maxSeconds) })}
               </p>
             )}
-            {(tooLong || plan.id !== 'agency') && (
+            {(tooLong || plan.id !== 'year') && (
               <Link to="/bang-gia" className="w-fit text-accent hover:underline">{t('editor.exportDlg.upgrade')}</Link>
             )}
           </div>

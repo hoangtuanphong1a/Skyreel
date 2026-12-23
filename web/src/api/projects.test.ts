@@ -1,14 +1,14 @@
 import { resetAll, set, stores } from './db'
 import { createProject, deleteProject, duplicateProject, getProject, listProjects, renameProject, saveProject } from './projects'
 import { addAsset, listAssets } from './assets'
-import { setPlan, signIn } from './user'
+import { signInAs } from '../test/fakeUser'
 import { DataError, LimitError } from './types'
 
 const input = { name: 'A', address: 'x', center: [107, 10.8] as [number, number], templateId: 've-tinh-can-ho' }
 
 beforeEach(async () => {
   await resetAll()
-  await signIn('test@skyreel.local')
+  signInAs('day')
 })
 
 it('tạo, đọc, đổi tên giữ dấu', async () => {
@@ -27,10 +27,23 @@ it('dựng cảnh từ mẫu quanh tâm dự án', async () => {
   expect(p.landing).not.toBeNull()
 })
 
-it('gói Miễn phí tối đa 3 dự án', async () => {
-  await createProject(input); await createProject(input); await createProject(input)
+it('gói Ngày tối đa 2 dự án, lên gói Tuần thì tạo tiếp được', async () => {
+  await createProject(input); await createProject(input)
   await expect(createProject(input)).rejects.toBeInstanceOf(LimitError)
-  await setPlan('basic')
+  signInAs('week')
+  await expect(createProject(input)).resolves.toBeTruthy()
+})
+
+it('chưa có gói hoặc gói hết hạn thì về Free: tối đa 1 dự án', async () => {
+  signInAs(null)
+  await expect(createProject(input)).resolves.toBeTruthy()
+  await expect(createProject(input)).rejects.toThrow('Gói Free tạo tối đa 1 dự án')
+  signInAs('year', { planExpiresAt: new Date(Date.now() - 1000).toISOString() })
+  await expect(createProject(input)).rejects.toBeInstanceOf(LimitError)
+})
+
+it('admin không cần gói', async () => {
+  signInAs(null, { role: 'ADMIN' })
   await expect(createProject(input)).resolves.toBeTruthy()
 })
 

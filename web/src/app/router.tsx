@@ -9,9 +9,11 @@ import { ProjectsPage } from '../pages/ProjectsPage'
 import { TemplatesPage } from '../pages/TemplatesPage'
 import { FilesPage } from '../pages/FilesPage'
 import { PricingPage } from '../pages/PricingPage'
+import { CheckoutPage } from '../pages/CheckoutPage'
 import { AccountPage } from '../pages/AccountPage'
 
 const EditorPage = lazy(() => import('../editor/EditorPage'))
+const AdminRoutes = lazy(() => import('../admin/routes'))
 
 const guard = (el: React.ReactNode) => <RequireAuth>{el}</RequireAuth>
 
@@ -26,6 +28,14 @@ export const routes: RouteObject[] = [
     ),
   },
   {
+    path: '/quan-tri/*',
+    element: (
+      <Suspense fallback={<div className="h-[100dvh] bg-bg" />}>
+        <AdminRoutes />
+      </Suspense>
+    ),
+  },
+  {
     element: <AppLayout />,
     children: [
       { path: '/', element: guard(<HomePage />) },
@@ -34,6 +44,7 @@ export const routes: RouteObject[] = [
       { path: '/tep', element: guard(<FilesPage />) },
       { path: '/tai-khoan', element: guard(<AccountPage />) },
       { path: '/bang-gia', element: <PricingPage /> },
+      { path: '/thanh-toan/:plan', element: guard(<CheckoutPage />) },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
