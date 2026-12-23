@@ -10,16 +10,18 @@ interface Props {
   label?: string
   placeholder?: string
   className?: string
-  theme?: 'light' | 'editor'
+  /** gọn: không nhãn, không viền (đặt trong ô soạn) */
+  bare?: boolean
+  initialQuery?: string
 }
 
 export const DEMO_PLACE: PlaceResult = { name: 'Long Thành', address: 'Long Thành, Đồng Nai (vị trí demo)', center: DEMO_CENTER }
 
 /** Ô tìm địa chỉ (Nominatim), gợi ý khi gõ, báo lỗi ngay dưới ô. */
 export const AddressSearch = forwardRef<HTMLInputElement, Props>(function AddressSearch(
-  { onPick, value, label = 'Địa chỉ dự án', placeholder = 'Ví dụ: Long Thành, Đồng Nai', className }, ref,
+  { onPick, value, label = 'Địa chỉ dự án', placeholder = 'Ví dụ: Long Thành, Đồng Nai', className, bare, initialQuery }, ref,
 ) {
-  const [q, setQ] = useState(value?.address ?? '')
+  const [q, setQ] = useState(value?.address ?? initialQuery ?? '')
   const [items, setItems] = useState<PlaceResult[]>([])
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -58,9 +60,9 @@ export const AddressSearch = forwardRef<HTMLInputElement, Props>(function Addres
 
   return (
     <div className={cx('relative flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-sm font-medium text-fg">{label}</label>
+      <label htmlFor={id} className={bare ? 'sr-only' : 'text-sm font-medium text-fg'}>{label}</label>
       <div className="relative">
-        <MagnifyingGlass size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
+        {bare ? <MapPin size={16} weight="fill" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-accent" /> : <MagnifyingGlass size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />}
         <input
           ref={ref}
           id={id}
@@ -80,7 +82,11 @@ export const AddressSearch = forwardRef<HTMLInputElement, Props>(function Addres
             if (e.key === 'Enter' && open && items[active]) { e.preventDefault(); pick(items[active]) }
             if (e.key === 'Escape') setOpen(false)
           }}
-          className={cx('h-10 w-full rounded-ctl border bg-surface pl-9 pr-9 text-sm text-fg placeholder:text-fg-3 focus:border-accent focus:outline-none', error ? 'border-danger' : 'border-line')}
+          className={cx(
+            'w-full text-sm text-fg placeholder:text-fg-3 focus:outline-none',
+            bare ? 'h-9 rounded-ctl bg-transparent pl-9 pr-9 hover:bg-surface-2 focus:bg-surface-2' : 'h-10 rounded-ctl border bg-surface pl-9 pr-9 focus:border-accent',
+            !bare && (error ? 'border-danger' : 'border-line'),
+          )}
         />
         {busy && <SpinnerGap size={16} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-fg-3" aria-label="Đang tìm" />}
       </div>

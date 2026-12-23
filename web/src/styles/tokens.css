@@ -7,8 +7,9 @@
   --c-mist: #caf0f8;
   --c-danger: #e5484d;
   --c-success: #30a46c;
-  --radius-card: 8px;
-  --radius-ctl: 6px;
+  --radius-card: 12px;
+  --radius-ctl: 8px;
+  --radius-xl: 18px;
   /* vân đường đồng mức cho vùng trống */
   --contour: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' fill='none' stroke='%2390a4b8' stroke-opacity='.18' stroke-width='1'%3E%3Cpath d='M-20 60c40-30 80 20 130-5s90-40 150 0'/%3E%3Cpath d='M-20 100c50-25 90 25 140 0s80-35 140 5'/%3E%3Cpath d='M-20 140c45-20 85 30 135 5s95-30 145 10'/%3E%3Cpath d='M-20 180c50-30 90 20 140 0s85-25 140 10'/%3E%3Cellipse cx='170' cy='40' rx='26' ry='14'/%3E%3Cellipse cx='170' cy='40' rx='12' ry='6'/%3E%3C/svg%3E");
 }
@@ -33,7 +34,9 @@
   color-scheme: light;
 }
 
-[data-theme='editor'] {
+/* App tối (trang chủ, dự án...) dùng chung giá trị với editor */
+[data-theme='editor'],
+[data-theme='dark'] {
   --bg: #0d0f14;
   --surface: #141821;
   --surface-2: #1b202b;

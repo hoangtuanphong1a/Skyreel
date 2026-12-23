@@ -1,24 +1,38 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { resetAll } from '../api/db'
 import * as geo from '../api/geo'
+import { getProject } from '../api/projects'
 import { signIn } from '../api/user'
 import { HomePage } from './HomePage'
 
 beforeEach(async () => { await resetAll(); await signIn('t@skyreel.local') })
 
-it('chọn địa chỉ mới bật nút, tạo xong mở editor', async () => {
+it('mô tả + vị trí → dựng bản nháp có số liệu rồi mở editor', async () => {
   vi.spyOn(geo, 'searchPlaces').mockResolvedValue([{ name: 'Long Thành', address: 'Long Thành, Đồng Nai', center: [107.02, 10.785] }])
   const router = createMemoryRouter([{ path: '/', element: <HomePage /> }, { path: '/du-an/:id/sua', element: <p>EDITOR</p> }], { initialEntries: ['/'] })
   render(<RouterProvider router={router} />)
-  const btn = screen.getByRole('button', { name: /Tạo bản nháp/ })
+  const btn = screen.getByRole('button', { name: /Bắt đầu/ })
   expect(btn).toBeDisabled()
-  await userEvent.type(screen.getByRole('combobox', { name: 'Địa chỉ dự án' }), 'long thanh')
+  await userEvent.type(screen.getByLabelText('Mô tả dự án'), 'Căn hộ 5 phút ra cao tốc, từ 2,8 tỷ')
+  expect(screen.getAllByText('5 PHÚT').length).toBeGreaterThan(0)
+  await userEvent.type(screen.getByRole('combobox', { name: 'Vị trí dự án' }), 'long thanh')
   await userEvent.click(await screen.findByRole('option', { name: /Long Thành/ }, { timeout: 2000 }))
-  await userEvent.click(screen.getByRole('radio', { name: /Lô đất nền/ }))
   expect(btn).toBeEnabled()
+  await userEvent.click(screen.getByRole('radio', { name: /Vuông 1:1/ }))
   await userEvent.click(btn)
   expect(await screen.findByText('EDITOR')).toBeInTheDocument()
-  expect(router.state.location.pathname).toMatch(/^\/du-an\/p_.+\/sua$/)
+  const id = router.state.location.pathname.split('/')[2]
+  const p = await getProject(id)
+  expect(p.texts.map((t) => t.text)).toEqual(expect.arrayContaining(['5 PHÚT', 'Từ 2,8 tỷ']))
+  expect(p.templateId).toBe('duong-toi')
+  expect(p.aspect).toBe('1:1')
+})
+
+it('Tab điền ví dụ và vị trí demo', async () => {
+  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <HomePage /> }], { initialEntries: ['/'] })} />)
+  fireEvent.keyDown(screen.getByLabelText('Mô tả dự án'), { key: 'Tab' })
+  expect((screen.getByLabelText('Mô tả dự án') as HTMLTextAreaElement).value).toContain('Long Thành')
+  expect(screen.getByRole('button', { name: /Bắt đầu/ })).toBeEnabled()
 })

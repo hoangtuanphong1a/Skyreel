@@ -2,7 +2,7 @@ import { del, get, set, stores, uid, values } from './db'
 import { deleteAssetsOf } from './assets'
 import { currentPlan } from './user'
 import { getTemplate, listTemplates } from './templates'
-import { DataError, LimitError, type LngLat, type Project } from './types'
+import { DataError, LimitError, type Aspect, type LngLat, type Project } from './types'
 
 export function validateProject(raw: unknown): Project {
   const p = raw as Partial<Project> | undefined
@@ -43,13 +43,13 @@ async function assertCanCreate() {
   }
 }
 
-export interface CreateInput { name: string; address: string; center: LngLat; templateId: string }
+export interface CreateInput { name: string; address: string; center: LngLat; templateId: string; aspect?: Aspect }
 
 export async function createProject(input: CreateInput): Promise<Project> {
   await assertCanCreate()
   const tpl = getTemplate(input.templateId) ?? listTemplates()[0]
   const now = Date.now()
-  const p: Project = { ...tpl.build(input.center), id: uid('p_'), name: input.name.trim() || 'Dự án chưa đặt tên', address: input.address, createdAt: now, updatedAt: now }
+  const p: Project = { ...tpl.build(input.center), ...(input.aspect ? { aspect: input.aspect } : {}), id: uid('p_'), name: input.name.trim() || 'Dự án chưa đặt tên', address: input.address, createdAt: now, updatedAt: now }
   await set(p.id, p, stores.projects)
   return p
 }

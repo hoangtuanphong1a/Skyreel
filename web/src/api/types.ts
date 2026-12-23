@@ -72,7 +72,7 @@ export interface AudioItem extends Timed {
 export type LandingStyle = 'clouds' | 'zoomPhoto' | 'cut' | 'flip'
 export interface Landing { t: number; style: LandingStyle; duration: number }
 
-export type Aspect = '9:16' | '16:9'
+export type Aspect = '9:16' | '4:5' | '1:1' | '16:9'
 
 export interface Project {
   id: string

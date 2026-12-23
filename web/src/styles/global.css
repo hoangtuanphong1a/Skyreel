@@ -35,6 +35,7 @@
   --color-success: var(--c-success);
   --radius-card: var(--radius-card);
   --radius-ctl: var(--radius-ctl);
+  --radius-xl: var(--radius-xl);
   --shadow-pop: var(--shadow);
 }
 
