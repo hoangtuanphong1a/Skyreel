@@ -20,6 +20,7 @@ export const vi = {
 
   'nav.home': 'Trang chủ',
   'nav.projects': 'Dự án',
+  'nav.templates': 'Mẫu',
   'nav.files': 'Tệp',
   'nav.pricing': 'Bảng giá',
   'nav.main': 'Chính',
@@ -168,6 +169,9 @@ export const vi = {
   'card.rename': 'Đổi tên',
   'card.duplicate': 'Nhân bản',
 
+  'templates.title': 'Mẫu video',
+  'templates.emptyTitle': 'Chưa có mẫu',
+  'templates.emptyHint': 'Mẫu video thật đang được làm. Trong lúc chờ, dán prompt mẫu ở trang chủ kèm ảnh dự án để tạo video.',
   'templates.dialogTitle': 'Dùng mẫu: {name}',
   'templates.create': 'Tạo dự án',
   'templates.projName': 'Tên dự án',
@@ -577,6 +581,7 @@ export const en: Record<Key, string> = {
 
   'nav.home': 'Home',
   'nav.projects': 'Projects',
+  'nav.templates': 'Templates',
   'nav.files': 'Files',
   'nav.pricing': 'Pricing',
   'nav.main': 'Main',
@@ -725,6 +730,9 @@ export const en: Record<Key, string> = {
   'card.rename': 'Rename',
   'card.duplicate': 'Duplicate',
 
+  'templates.title': 'Video templates',
+  'templates.emptyTitle': 'No templates yet',
+  'templates.emptyHint': 'Real video templates are on the way. Meanwhile, paste the sample prompt on the home page with your project photos to make a video.',
   'templates.dialogTitle': 'Use template: {name}',
   'templates.create': 'Create project',
   'templates.projName': 'Project name',
