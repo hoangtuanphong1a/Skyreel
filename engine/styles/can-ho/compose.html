@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<!--
+  Kiểu video "can-ho" (căn hộ, dọc 1080x1920). Đọc window.SPEC do render.mjs gán trước khi tải trang.
+  Dòng thời gian tua bằng window.seek(t) (giây), window.END là độ dài. Cảnh nào spec thiếu dữ liệu thì bỏ qua.
+  Ảnh luôn là ảnh thật khách gửi; code chỉ lo chữ phủ, khung, chuyển động.
+-->
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --navy:#03045e; --blue:#0077b6; --cyan:#00b4d8; --sky:#90e0ef; --mist:#caf0f8; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:1080px; height:1920px; overflow:hidden; background:#02030f; font-family:'Be Vietnam Pro', sans-serif; color:#fff; }
+  .scene { position:absolute; inset:0; opacity:0; overflow:hidden; }
+  .abs { position:absolute; }
+  .frame { position:absolute; overflow:hidden; }
+  .frame > img { position:absolute; left:0; top:0; transform-origin:0 0; }
+  .card { border-radius:28px; overflow:hidden; box-shadow:0 30px 80px -30px rgba(0,0,0,.8); outline:1px solid rgba(255,255,255,.12); }
+  .chip { display:inline-flex; align-items:center; gap:14px; padding:14px 26px; border-radius:999px; background:rgba(3,4,94,.72); backdrop-filter:blur(10px); outline:1px solid rgba(144,224,239,.35); font-weight:600; font-size:34px; }
+  .h1 { font-weight:800; font-size:92px; line-height:1.04; letter-spacing:-.02em; }
+  .h1 span, .accent { color:var(--sky); }
+  .sub { font-size:36px; color:var(--mist); opacity:.85; }
+  .credit { position:absolute; right:28px; bottom:22px; font-size:18px; color:rgba(255,255,255,.55); }
+  .shade-b { position:absolute; inset:auto 0 0 0; height:900px; background:linear-gradient(to top, rgba(2,3,15,.92), rgba(2,3,15,0)); }
+  .shade-t { position:absolute; inset:0 0 auto 0; height:420px; background:linear-gradient(to bottom, rgba(2,3,15,.75), rgba(2,3,15,0)); }
+  .brand { position:absolute; left:56px; top:64px; display:flex; align-items:center; gap:14px; font-weight:700; font-size:34px; }
+  .brand i { width:18px; height:18px; border-radius:50%; background:var(--cyan); display:inline-block; }
+  .spec { display:flex; justify-content:space-between; padding:26px 0; border-bottom:1px solid rgba(255,255,255,.12); font-size:40px; }
+  .spec b { font-weight:700; }
+  .spec span { color:var(--sky); opacity:.85; }
+</style></head>
+<body>
+<script>
+  const SPEC = window.SPEC
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  /** Hai dòng tiêu đề: dòng 2 tô màu nhấn. */
+  const two = (l) => esc(l?.[0]) + (l?.[1] ? `<br><span>${esc(l[1])}</span>` : '')
+  const BRAND = '<div class="brand"><i></i>SkyReel</div>'
+  const html = []
+
+  // ---- dựng cảnh theo spec, mỗi cảnh có thời lượng; cảnh thiếu dữ liệu thì không dựng ----
+  const scenes = [] // { id, dur }
+  // Vệ tinh: "stills" (ảnh tĩnh từng mức zoom nguyên, ghép kim tự tháp, cách mới) hoặc "frames" (chuỗi khung quay sẵn, cách cũ)
+  const still = SPEC.place?.stills?.levels?.length ? SPEC.place.stills : null
+  const sat = still ? null : SPEC.place?.frames
+  const satDur = still ? (still.dur || 6) : sat ? sat.count / sat.fps : 0
+  const satLand = satDur * ((still || sat)?.landAt ?? 0.8) // lúc zoom chạm đích
+  if (still || sat) {
+    scenes.push({ id: 'sat', dur: satDur + 0.3 })
+    html.push(`<div class="scene" id="sat">
+      ${still
+        ? `<canvas id="satCv" class="abs" width="1080" height="1920" style="inset:0"></canvas>
+           ${still.levels.map((l, i) => `<img id="lv${i}" src="${esc(l.img)}" alt="" style="display:none">`).join('')}`
+        : '<img id="satImg" class="abs" style="inset:0;width:1080px;height:1920px" alt="">'}
+      <div class="shade-t"></div><div class="shade-b" style="height:1000px"></div>${BRAND}
+      <div id="pin" class="abs" style="left:540px;top:960px">
+        <div id="ring" class="abs" style="left:-60px;top:-60px;width:120px;height:120px;border-radius:50%;border:4px solid var(--cyan)"></div>
+        <div class="abs" style="left:-16px;top:-16px;width:32px;height:32px;border-radius:50%;background:var(--cyan);box-shadow:0 0 0 8px rgba(0,180,216,.35)"></div>
+      </div>
+      <div id="satLabel" class="abs" style="left:56px;right:56px;top:1180px">
+        ${SPEC.place.label ? `<div class="chip">${esc(SPEC.place.label)}</div>` : ''}
+        <div class="h1" style="margin-top:28px">${two(SPEC.title)}</div>
+        ${SPEC.place.note ? `<div class="sub" style="margin-top:20px">${esc(SPEC.place.note)}</div>` : ''}
+      </div>
+      <div class="credit">${esc(SPEC.place.credit || 'Ảnh vệ tinh: Esri, Maxar, Earthstar Geographics')}</div>
+    </div>`)
+  }
+  if (SPEC.hero?.img) {
+    scenes.push({ id: 'hero', dur: 4.6 })
+    html.push(`<div class="scene" id="hero">
+      <div id="heroBg" class="frame" style="inset:0;filter:blur(28px) brightness(.55);transform:scale(1.1)"><img src="${esc(SPEC.hero.img)}" alt=""></div>
+      <div class="shade-t"></div><div class="shade-b"></div>
+      <div id="heroCard" class="frame card" style="left:40px;top:380px;width:1000px;height:595px"><img src="${esc(SPEC.hero.img)}" alt=""></div>
+      ${BRAND}
+      <div id="heroLabel" class="abs" style="left:56px;right:56px;bottom:220px">
+        ${SPEC.hero.chip ? `<div class="chip">${esc(SPEC.hero.chip)}</div>` : ''}
+        <div class="h1" style="margin-top:28px">${two(SPEC.hero.lines)}</div>
+      </div>
+    </div>`)
+  }
+  const plan = SPEC.plan
+  if (plan?.img || plan?.floor) {
+    scenes.push({ id: 'plan', dur: 3.8 })
+    const cards = [plan.floor && [plan.floor, plan.floorCaption || 'Vị trí căn trên mặt bằng tầng'], plan.img && [plan.img, plan.caption || 'Bố trí căn hộ']].filter(Boolean)
+    const w = cards.length === 2 ? 476 : 968
+    html.push(`<div class="scene" id="plan" style="background:radial-gradient(ellipse at 30% 10%, #0b3a6e 0%, #02030f 60%)">
+      ${BRAND}
+      <div class="abs" style="left:56px;top:200px">
+        <div class="chip">${esc(plan.chip || 'Mặt bằng và layout')}</div>
+        <div class="h1" style="margin-top:28px;font-size:80px">${two(plan.headline)}</div>
+      </div>
+      ${cards.map((c, i) => `
+        <div id="planCard${i}" class="frame card" data-fit="contain" style="left:${56 + i * (w + 16)}px;top:720px;width:${w}px;height:${cards.length === 2 ? 488 : 900}px;background:#fff"><img src="${esc(c[0])}" alt=""></div>
+        <div class="abs sub" style="left:${56 + i * (w + 16)}px;top:${cards.length === 2 ? 1236 : 1648}px;font-size:30px">${esc(c[1])}</div>`).join('')}
+    </div>`)
+  }
+  const rooms = (plan?.img && SPEC.rooms?.length) ? SPEC.rooms : []
+  const STOP = 1.5, MOVE = 0.45
+  if (rooms.length) {
+    scenes.push({ id: 'rooms', dur: 0.3 + rooms.length * STOP + 0.3 })
+    html.push(`<div class="scene" id="rooms" style="background:radial-gradient(ellipse at 50% 0%, #0b3a6e 0%, #02030f 55%)">
+      ${BRAND}
+      <div id="tourPlan" class="frame card" data-fit="contain" style="left:40px;top:190px;width:1000px;height:900px;background:#fff">
+        <img src="${esc(plan.img)}" alt="">
+        <div id="spot" class="abs" style="border:5px solid var(--cyan);border-radius:14px;box-shadow:0 0 0 3000px rgba(3,4,94,.5)"></div>
+      </div>
+      <div id="roomChip" class="abs" style="left:40px;top:1130px"><div class="chip"><span id="roomNo" class="accent"></span><span id="roomName"></span></div></div>
+      <div class="abs" style="left:40px;top:1240px;width:1000px;height:505px">
+        ${rooms.map((r, i) => `<div id="room${i}" class="frame card" style="inset:0">${r.img ? `<img src="${esc(r.img)}" alt="">` : ''}</div>`).join('')}
+      </div>
+      ${SPEC.roomsNote ? `<div class="abs sub" style="left:40px;top:1780px;font-size:26px">${esc(SPEC.roomsNote)}</div>` : ''}
+    </div>`)
+  }
+  if (SPEC.price?.value) {
+    scenes.push({ id: 'price', dur: 4 })
+    html.push(`<div class="scene" id="price" style="background:radial-gradient(ellipse at 70% 0%, #0077b6 0%, #03045e 45%, #02030f 85%)">
+      ${BRAND}
+      <div class="abs" style="left:56px;right:56px;top:420px">
+        ${SPEC.price.code ? `<div class="chip">${esc(SPEC.price.code)}</div>` : ''}
+        <div class="sub" style="margin-top:60px;font-size:40px">${esc(SPEC.price.label || 'Tổng giá')}</div>
+        <div id="priceVal" style="font-weight:800;font-size:220px;line-height:1;letter-spacing:-.03em;margin-top:10px">${esc(SPEC.price.value)} <span class="accent">${esc(SPEC.price.unit || '')}</span></div>
+        <div id="specs" style="margin-top:80px">${(SPEC.specs || []).map(([k, v]) => `<div class="spec"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+      </div>
+    </div>`)
+  }
+  document.body.insertAdjacentHTML('afterbegin', html.join(''))
+
+  // ---- dòng thời gian: cảnh sau chồng lên cảnh trước OVER giây ----
+  const OVER = 0.25, FADE = 0.35
+  const T = {}
+  let cur = 0
+  for (const s of scenes) { T[s.id] = [cur, cur + s.dur]; cur += s.dur - OVER }
+  const END = cur + OVER
+  window.END = END
+
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+  const ease = (p) => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2
+  const out = (p) => 1 - Math.pow(1 - p, 3)
+  const prog = (t, a, b) => clamp((t - a) / (b - a))
+  const $ = (id) => document.getElementById(id)
+  const css = (el, o, ty = 0, sc = 1) => { if (!el) return; el.style.opacity = o; el.style.transform = `translateY(${ty}px) scale(${sc})` }
+
+  /** Đặt ảnh vào khung: cover (phủ kín) hoặc contain (thấy trọn), phóng thêm z. Trả về hình chữ nhật ảnh trong khung. */
+  function place(el, z = 1, dx = 0, dy = 0) {
+    const img = el.querySelector('img')
+    if (!img || !img.naturalWidth) return null
+    const W = el.clientWidth, H = el.clientHeight, iw = img.naturalWidth, ih = img.naturalHeight
+    const fit = el.dataset.fit === 'contain' ? Math.min(W / iw, H / ih) : Math.max(W / iw, H / ih)
+    const s = fit * z
+    const x = (W - iw * s) / 2 + dx * W, y = (H - ih * s) / 2 + dy * H
+    img.style.transform = `translate(${x}px,${y}px) scale(${s})`
+    return { x, y, w: iw * s, h: ih * s }
+  }
+  // ---- vệ tinh dạng ảnh tĩnh ----
+  // Mỗi ảnh mức L chụp ở mật độ 2x (2160x3840), tâm đúng toạ độ. Ở zoom z, ảnh mức L phủ khung với hệ số 2^(z-L):
+  // mức thô nhất có L <= z làm nền (phủ kín), các mức mịn hơn (L > z) là hình nhỏ ở giữa, mép làm mờ để liền với nền.
+  // Không bao giờ phóng ảnh quá 1 điểm ảnh gốc / 1 điểm ảnh ra (trừ nền khi bỏ qua mức lỗi), nên mép mịn, không răng cưa.
+  const LV = still ? still.levels.map((l, i) => ({ z: l.z, im: $('lv' + i), soft: null })).sort((a, b) => a.z - b.z) : []
+  function feathered(im) {
+    const c = document.createElement('canvas'), w = im.naturalWidth, h = im.naturalHeight
+    c.width = w; c.height = h
+    const g = c.getContext('2d')
+    g.drawImage(im, 0, 0)
+    g.globalCompositeOperation = 'destination-in'
+    const f = Math.round(Math.min(w, h) * 0.12)
+    const lin = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, '#000'); return gr }
+    // nhân 4 dải mờ ở 4 cạnh
+    for (const [gr, r] of [[lin(0, 0, f, 0), [0, 0, f, h]], [lin(w, 0, w - f, 0), [w - f, 0, f, h]], [lin(0, 0, 0, f), [0, 0, w, f]], [lin(0, h, 0, h - f), [0, h - f, w, f]]]) {
+      g.fillStyle = gr; g.fillRect(...r)
+    }
+    return c
+  }
+  function drawStills(z) {
+    const cv = $('satCv'), g = cv.getContext('2d')
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'
+    g.fillStyle = '#05070d'; g.fillRect(0, 0, 1080, 1920)
+    const ready = LV.filter((l) => l.im.complete && l.im.naturalWidth)
+    if (!ready.length) return
+    let base = 0
+    ready.forEach((l, i) => { if (l.z <= z) base = i })
+    ready.forEach((l, i) => {
+      if (i < base) return
+      const k = Math.pow(2, z - l.z), w = 1080 * k, h = 1920 * k, x = 540 - w / 2, y = 960 - h / 2
+      if (i === base) { g.drawImage(l.im, x, y, w, h); return }
+      if (k < 0.04) return // nhỏ quá, không thấy
+      if (!l.soft) l.soft = feathered(l.im)
+      // gần phủ kín khung thì chuyển dần sang bản không mờ mép, để lúc đổi nền không bị giật
+      const hard = clamp((k - 0.8) / 0.2)
+      g.globalAlpha = 1; g.drawImage(l.soft, x, y, w, h)
+      if (hard > 0) { g.globalAlpha = hard; g.drawImage(l.im, x, y, w, h); g.globalAlpha = 1 }
+    })
+  }
+
+  function alpha(t, [a, b]) {
+    if (t < a || t > b) return 0
+    const fin = a === 0 ? 1 : prog(t, a, a + FADE)
+    const fout = b >= END - 0.01 ? 1 : 1 - prog(t, b - FADE, b)
+    return Math.min(fin, fout)
+  }
+
+  window.seek = function (t) {
+    for (const id of Object.keys(T)) {
+      const al = alpha(t, T[id]), el = $(id)
+      el.style.opacity = al
+      el.style.filter = al > 0 && al < 1 ? `blur(${((1 - al) * 18).toFixed(1)}px)` : 'none'
+    }
+
+    if (T.sat) {
+      const [a] = T.sat, lt = t - a, land = satLand
+      if (still) {
+        const z0 = still.zStart ?? LV[0].z, z1 = still.zEnd ?? LV[LV.length - 1].z
+        // bay xuống tới lúc land, sau đó trôi rất chậm cho khỏi đứng hình
+        const z = lt < land ? z0 + (z1 - z0) * ease(clamp(lt / land)) : z1 + (lt - land) * 0.06
+        drawStills(z)
+      } else {
+        const f = Math.min(sat.count - 1, Math.max(0, Math.floor(lt * sat.fps)))
+        const src = sat.pattern.replace('%04d', String(f).padStart(4, '0'))
+        if ($('satImg').getAttribute('src') !== src) $('satImg').setAttribute('src', src)
+      }
+      const pinP = prog(lt, land - 0.3, land + 0.3)
+      $('pin').style.opacity = pinP
+      const rp = (lt * 1.2) % 1
+      $('ring').style.transform = `scale(${0.6 + rp * 1.4})`
+      $('ring').style.opacity = (1 - rp) * pinP
+      const l = out(prog(lt, land - 0.1, land + 0.6))
+      css($('satLabel'), l, (1 - l) * 40)
+    }
+    if (T.hero) {
+      const [a, b] = T.hero, p = ease(prog(t, a, b))
+      place($('heroBg'))
+      place($('heroCard'), 1 + 0.18 * p, -0.04 * p, 0.02 * p)
+      const l = out(prog(t, a + 0.6, a + 1.3))
+      css($('heroLabel'), l, (1 - l) * 40)
+    }
+    if (T.plan) {
+      const [a, b] = T.plan
+      document.querySelectorAll('[id^=planCard]').forEach((el, i) => {
+        const q = out(prog(t, a + 0.2 + i * 0.6, a + 0.9 + i * 0.6))
+        css(el, q, (1 - q) * 80)
+        place(el, 0.96 + 0.04 * prog(t, a, b))
+      })
+    }
+    if (T.rooms) {
+      const [a] = T.rooms, t0 = a + 0.3
+      const r = place($('tourPlan'))
+      const k = clamp(Math.floor((t - t0) / STOP), 0, rooms.length - 1)
+      const mv = k === 0 ? 1 : ease(prog(t - t0 - k * STOP, 0, MOVE))
+      // phòng chưa khoanh (thiếu box) thì ẩn ô sáng, chỉ chiếu ảnh phòng
+      const B = rooms[k].box, A = rooms[Math.max(0, k - 1)].box || B
+      if (r && B) {
+        const bx = A.map((v, i) => v + (B[i] - v) * mv)
+        const pad = 6
+        Object.assign($('spot').style, {
+          left: (r.x + bx[0] * r.w - pad) + 'px', top: (r.y + bx[1] * r.h - pad) + 'px',
+          width: (bx[2] * r.w + pad * 2) + 'px', height: (bx[3] * r.h + pad * 2) + 'px',
+          opacity: out(prog(t, t0 - 0.2, t0 + 0.2)),
+        })
+      } else $('spot').style.opacity = 0
+      $('roomNo').textContent = `${k + 1}/${rooms.length}`
+      $('roomName').textContent = rooms[k].name
+      const cp = out(prog(t, t0, t0 + 0.4))
+      css($('roomChip'), cp, (1 - cp) * 30)
+      rooms.forEach((room, i) => {
+        const s0 = t0 + i * STOP, el = $('room' + i)
+        el.style.opacity = i === k ? (i === 0 ? cp : prog(t - s0, 0, MOVE)) : 0
+        place(el, 1.04 + 0.08 * clamp((t - s0) / (STOP + 0.4)))
+      })
+    }
+    if (T.price) {
+      const [a] = T.price
+      const pp = out(prog(t, a + 0.2, a + 0.9))
+      css($('priceVal'), pp, (1 - pp) * 50)
+      document.querySelectorAll('#specs .spec').forEach((e, i) => {
+        const q = out(prog(t, a + 0.7 + i * 0.15, a + 1.2 + i * 0.15))
+        e.style.opacity = q; e.style.transform = `translateX(${(1 - q) * -40}px)`
+      })
+    }
+  }
+</script>
+</body></html>

@@ -48,6 +48,10 @@ model User {
   orders        Order[]
   tags          UserTag[]
   crmTasks      CrmTask[]
+  // Số dư credit (cộng khi mua gói, trừ khi agent sửa video); sổ chi tiết ở CreditTx
+  credits       Int            @default(0)
+  videoJobs     VideoJob[]
+  creditTxs     CreditTx[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 }
@@ -85,6 +89,8 @@ model Plan {
   // no | yes | multi: làm video cho khách hàng
   clientWork   String   @default("no")
   storageMb    Int
+  // Credit mỗi kỳ gói: trừ khi nhờ agent (Claude) sửa video bằng lời
+  credits      Int      @default(0)
   highlight    Boolean  @default(false)
   active       Boolean  @default(true)
   sortOrder    Int      @default(0)
@@ -212,4 +218,52 @@ model CrmTask {
   updatedAt DateTime  @updatedAt
 
   @@index([doneAt, dueAt])
+}
+
+enum VideoJobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// Một lần làm video: khách gửi ảnh + prompt, agent ra spec, engine render MP4.
+/// Media nằm trên đĩa server: storage/jobs/<id>/ (input/, spec.json, output.mp4).
+model VideoJob {
+  id        String         @id @default(cuid())
+  userId    Int
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  style     String         @default("can-ho")
+  prompt    String
+  // rule (đọc khuôn prompt, miễn phí) | claude
+  agent     String         @default("rule")
+  status    VideoJobStatus @default(QUEUED)
+  // bước hiện tại hiện cho khách, vd. "Đọc prompt", "Ghép cảnh"
+  step      String?
+  progress  Int            @default(0)
+  // [{ name, role }] theo thứ tự upload
+  images    Json
+  spec      Json?
+  error     String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+/// Sổ credit: mỗi dòng một lần cộng/trừ. Số dư nhanh nằm ở User.credits.
+model CreditTx {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  delta     Int
+  // plan:<code> | agent-edit | admin:<username>
+  reason    String
+  jobId     String?
+  tokensIn  Int?
+  tokensOut Int?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

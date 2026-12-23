@@ -16,7 +16,7 @@ interface Props {
   initialQuery?: string
 }
 
-export const DEMO_PLACE: PlaceResult = { name: 'Long Thành', address: 'Long Thành, Đồng Nai (vị trí demo)', center: DEMO_CENTER }
+export const DEMO_PLACE: PlaceResult = { name: 'Long Thành', address: 'Long Thành, Đồng Nai', center: DEMO_CENTER }
 
 /** Ô tìm địa chỉ (Nominatim), gợi ý khi gõ, báo lỗi ngay dưới ô. */
 export const AddressSearch = forwardRef<HTMLInputElement, Props>(function AddressSearch(
@@ -111,8 +111,7 @@ export const AddressSearch = forwardRef<HTMLInputElement, Props>(function Addres
       )}
       {error ? (
         <p className="text-xs text-danger">
-          {error}.{' '}
-          <button type="button" className="font-medium text-accent underline underline-offset-2" onClick={() => pick(DEMO_PLACE)}>{t('address.useDemo')}</button>
+          {error}.
         </p>
       ) : open && !busy && q.trim().length >= 2 && items.length === 0 ? (
         <p className="text-xs text-fg-3">{t('address.notFound')}</p>

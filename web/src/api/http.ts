@@ -85,3 +85,26 @@ export async function apiPage<T>(path: string, opts: ApiOptions = {}): Promise<{
   const r = await request<T>(path, opts)
   return { data: r.data, meta: r.meta ?? { page: 1, limit: 0, total: 0, totalPages: 1 } }
 }
+
+/** Gửi multipart (ảnh + trường chữ). Không đặt Content-Type để trình duyệt tự thêm boundary. */
+export async function apiForm<T>(path: string, form: FormData): Promise<T> {
+  const go = () => fetch(BASE + path, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: 'include', body: form })
+  let res: Response
+  try {
+    res = await go()
+    if (res.status === 401 && token && (await refresh())) res = await go()
+  } catch {
+    throw new ApiError(messageOf(null, 0), 0)
+  }
+  const json = (await res.json().catch(() => null)) as Envelope<T> | null
+  if (!res.ok) throw new ApiError(messageOf(json, res.status), res.status)
+  return (json as Envelope<T>).data
+}
+
+/** Tải tệp cần đăng nhập (video, ảnh) thành Blob: thẻ <video src> không gửi được header Authorization. */
+export async function apiBlob(path: string): Promise<Blob> {
+  let res = await send(path, 'GET', undefined)
+  if (res.status === 401 && token && (await refresh())) res = await send(path, 'GET', undefined)
+  if (!res.ok) throw new ApiError(messageOf(null, res.status), res.status)
+  return res.blob()
+}

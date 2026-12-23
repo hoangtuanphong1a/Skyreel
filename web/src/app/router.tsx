@@ -6,11 +6,11 @@ import { LoginPage } from '../pages/LoginPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { HomePage } from '../pages/HomePage'
 import { ProjectsPage } from '../pages/ProjectsPage'
-import { TemplatesPage } from '../pages/TemplatesPage'
 import { FilesPage } from '../pages/FilesPage'
 import { PricingPage } from '../pages/PricingPage'
 import { CheckoutPage } from '../pages/CheckoutPage'
 import { AccountPage } from '../pages/AccountPage'
+import { VideoJobPage } from '../pages/VideoJobPage'
 
 const EditorPage = lazy(() => import('../editor/EditorPage'))
 const AdminRoutes = lazy(() => import('../admin/routes'))
@@ -40,7 +40,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/', element: guard(<HomePage />) },
       { path: '/du-an', element: guard(<ProjectsPage />) },
-      { path: '/mau', element: guard(<TemplatesPage />) },
+      { path: '/video/:id', element: guard(<VideoJobPage />) },
       { path: '/tep', element: guard(<FilesPage />) },
       { path: '/tai-khoan', element: guard(<AccountPage />) },
       { path: '/bang-gia', element: <PricingPage /> },

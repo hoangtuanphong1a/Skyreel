@@ -1,15 +1,18 @@
 import { ArrowRight, Buildings, CaretRight, Check, ImageSquare, Package, Paperclip, Sparkle, Storefront, X } from '@phosphor-icons/react'
-import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { addAsset } from '../api/assets'
+import { ApiError } from '../api/http'
+import { createJob, PROMPT_CAN_HO } from '../api/videoJobs'
 import type { PlaceResult } from '../api/geo'
 import { createProject, fillPhotoSlots, listProjects, saveProject } from '../api/projects'
+import { purgeDemo } from '../api/seed'
 import { getTemplate, listTemplates } from '../api/templates'
-import { LimitError, UploadError, type Aspect, type Project, type Template, type VideoCategory } from '../api/types'
+import { LimitError, UploadError, type Aspect, type Project, type VideoCategory } from '../api/types'
 import { useUser } from '../app/session'
 import { AddressSearch, DEMO_PLACE } from '../components/AddressSearch'
-import { CreateProjectDialog, LimitNotice } from '../components/CreateProjectDialog'
+import { LimitNotice } from '../components/CreateProjectDialog'
 import { ProjectCard } from '../components/ProjectCard'
 import { StoryStrip } from '../components/StoryStrip'
 import { validateFile, ACCEPTED_TYPES } from '../api/assets'
@@ -22,7 +25,6 @@ import { useT, type Key } from '../i18n'
 import { Button } from '../ui/Button'
 import { Dropdown } from '../ui/Dropdown'
 import { Skeleton } from '../ui/Skeleton'
-import { TemplateCard } from './TemplatesPage'
 
 type Lang = 'vi' | 'en'
 const CATEGORIES: { id: VideoCategory; icon: ReactNode; examples: Record<Lang, string[]> }[] = [
@@ -81,7 +83,6 @@ export function HomePage() {
   const templates = listTemplates()
   const [text, setText] = useState('')
   const [place, setPlace] = useState<PlaceResult | null>(null)
-  const [placeKey, setPlaceKey] = useState(0)
   const [aspect, setAspect] = useState<Aspect>('9:16')
   const [tpl, setTpl] = useState<string>('auto')
   const [files, setFiles] = useState<File[]>([])
@@ -89,31 +90,31 @@ export function HomePage() {
   const [busy, setBusy] = useState(false)
   const [limit, setLimit] = useState('')
   const [recent, setRecent] = useState<Project[] | null>(null)
-  const [using, setUsing] = useState<Template | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const [category, setCategory] = useState<VideoCategory>('bds')
   const cat = CATEGORIES.find((c) => c.id === category)!
   const catTemplates = templates.filter((t) => t.category === category)
-  const needsPlace = category !== 'review'
+  // BĐS: làm video thật trên server từ prompt mẫu + ảnh; các loại khác vẫn mở editor như cũ
+  const serverJob = category === 'bds'
+  const needsPlace = category !== 'review' && !serverJob
   const brief = useMemo(() => parseBrief(text, category, lang), [text, category, lang])
   const chosenTpl = tpl === 'auto' ? brief.templateId ?? catTemplates[0].id : tpl
   const chosenName = tc(templates.find((x) => x.id === chosenTpl)?.name ?? '')
   const examples = cat.examples[lang]
   const typed = useTypewriter(examples, { paused: !!text })
-  const canStart = needsPlace ? !!place : !!(text.trim() || files.length)
+  const canStart = serverJob ? !!(text.trim() && files.length) : needsPlace ? !!place : !!(text.trim() || files.length)
   const pickCategory = (c: VideoCategory) => { setCategory(c); setTpl('auto') }
   const [dragging, setDragging] = useState(false)
   const body = useMemo(() => getTemplate(chosenTpl)?.build((place ?? DEMO_PLACE).center) ?? null, [chosenTpl, place])
 
   const fillExample = () => {
     setText(typed.full)
-    if (needsPlace && !place) { setPlace(DEMO_PLACE); setPlaceKey((k) => k + 1) }
     area.current?.focus()
   }
 
-  useEffect(() => { listProjects().then((l) => setRecent(l.slice(0, 4))).catch(() => setRecent([])) }, [])
+  useEffect(() => { purgeDemo().catch(() => {}).then(() => listProjects()).then((l) => setRecent(l.slice(0, 4))).catch(() => setRecent([])) }, [])
   useEffect(() => { if (params.get('moi')) area.current?.focus() }, [params])
 
   const addFiles = (list: FileList | null) => {
@@ -127,7 +128,19 @@ export function HomePage() {
 
   const start = async () => {
     if (!canStart) return
-    setBusy(true); setLimit('')
+    setBusy(true); setLimit(''); setFileErr('')
+    if (serverJob) {
+      try {
+        // vị trí chọn trên bản đồ thành dòng "Toạ độ" nếu prompt chưa có (cảnh vệ tinh cần toạ độ)
+        const coord = place && !/to[aạ]\s*đ[oộ]\s*:/i.test(text) ? `\nToạ độ: ${place.center[1]}, ${place.center[0]}` : ''
+        const job = await createJob(text.trim() + coord, files)
+        nav(`/video/${job.id}`)
+      } catch (e) {
+        setFileErr(e instanceof ApiError ? e.message : String(e))
+        setBusy(false)
+      }
+      return
+    }
     try {
       const at = needsPlace && place ? place : null
       const name = brief.subject ?? brief.place ?? at?.name ?? t('home.defaultName')
@@ -148,7 +161,6 @@ export function HomePage() {
     const ex = CATEGORIES.find((x) => x.id === c)!.examples[lang][0]
     pickCategory(c)
     setText(ex)
-    if (c !== 'review' && !place) { setPlace(DEMO_PLACE); setPlaceKey((k) => k + 1) }
     window.scrollTo({ top: 0, behavior: 'smooth' })
     setTimeout(() => area.current?.focus(), 350)
   }
@@ -157,12 +169,6 @@ export function HomePage() {
     <MotionConfig reducedMotion="user">
     <div className="px-4 pb-24 md:px-6">
       <section className="relative isolate -mx-4 px-4 pb-6 pt-14 md:-mx-6 md:px-6 md:pt-20">
-        <div aria-hidden className="absolute inset-x-0 -top-24 -z-10 h-[780px] overflow-hidden [mask-image:linear-gradient(to_bottom,black_72%,transparent)]">
-          <HeroVideo />
-          {/* chỉ tối ở mép trên (header) và giữa sau chữ, đáy tan vào nền */}
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgb(7_11_20/0.7)_0%,rgb(7_11_20/0.2)_28%,rgb(7_11_20/0.15)_55%,rgb(7_11_20/0.6)_80%,var(--bg)_100%)]" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_45%_30%_at_50%_42%,rgb(7_11_20/0.5),transparent_75%)]" />
-        </div>
 
         <div className="relative min-h-[150px] md:min-h-[170px]">
           <AnimatePresence mode="wait" initial={false}>
@@ -210,7 +216,7 @@ export function HomePage() {
             <textarea
               id="brief"
               ref={area}
-              rows={3}
+              rows={serverJob && text.includes('\n') ? 9 : 3}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
@@ -228,9 +234,9 @@ export function HomePage() {
             )}
           </div>
 
-          {(brief.stats.length > 0 || files.length > 0) && (
+          {((!serverJob && brief.stats.length > 0) || files.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5 px-5 pb-2">
-              {brief.stats.map((s) => (
+              {!serverJob && brief.stats.map((s) => (
                 <span key={s.value + s.label} className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-xs text-sky">
                   <Check size={12} weight="bold" /><b className="font-semibold text-fg">{s.value}</b> {s.label}
                 </span>
@@ -244,17 +250,18 @@ export function HomePage() {
             </div>
           )}
 
-          {body && <StoryStrip body={body} files={files} maxSeconds={plan.maxSeconds} />}
+          {serverJob ? <p className="px-5 pb-2 text-xs text-fg-3">{t('home.promptHint')}</p> : body && <StoryStrip body={body} files={files} maxSeconds={plan.maxSeconds} />}
 
           {needsPlace && (
             <div className="px-3">
-              <AddressSearch key={placeKey} bare value={place} initialQuery={place ? undefined : brief.place ?? undefined} onPick={setPlace}
-                label={category === 'bds' ? t('home.placeLabelBds') : t('home.placeLabelPlace')}
-                placeholder={category === 'bds' ? t('home.placePhBds') : t('home.placePhPlace')} />
+              <AddressSearch bare value={place} initialQuery={place ? undefined : brief.place ?? undefined} onPick={setPlace}
+                label={t('home.placeLabelPlace')}
+                placeholder={t('home.placePhPlace')} />
             </div>
           )}
 
           <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-line px-3 py-3">
+            {serverJob ? <Button variant="subtle" size="sm" onClick={() => { setText(PROMPT_CAN_HO); area.current?.focus() }}><Sparkle size={15} className="text-cyan" /> {t('home.usePrompt')}</Button> : <>
             <div role="radiogroup" aria-label={t('home.aspectGroup')} className="flex rounded-ctl bg-surface-2 p-0.5">
               {ASPECTS.map((a) => {
                 const on = a.value === aspect
@@ -276,11 +283,11 @@ export function HomePage() {
               size="sm"
               className="max-w-[230px]"
               options={[{ value: 'auto', label: tpl === 'auto' && text ? t('home.tplAutoPicked', { name: chosenName }) : t('home.tplAuto'), icon: <Sparkle size={14} className="text-cyan" /> }, ...catTemplates.map((x) => ({ value: x.id, label: tc(x.name) }))]}
-            />
+            /></>}
             <Button variant="subtle" size="sm" onClick={() => fileInput.current?.click()}><Paperclip size={15} /> {t('home.photos')}{files.length ? ` (${files.length})` : ''}</Button>
             <input ref={fileInput} type="file" multiple accept={ACCEPTED_TYPES.join(',')} className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
             <span className="ml-auto hidden items-center gap-1 text-[11px] text-fg-3 md:flex"><kbd className="font-mono">Ctrl</kbd>+<kbd className="font-mono">Enter</kbd></span>
-            <Button className="max-md:ml-auto" disabled={!canStart || busy} onClick={start} title={canStart ? 'Ctrl + Enter' : needsPlace ? t('home.needPlace') : t('home.needText')}>{t('home.start')} <ArrowRight size={16} weight="bold" /></Button>
+            <Button className="max-md:ml-auto" disabled={!canStart || busy} onClick={start} title={canStart ? 'Ctrl + Enter' : serverJob ? t('home.needPromptPhotos') : needsPlace ? t('home.needPlace') : t('home.needText')}>{t('home.start')} <ArrowRight size={16} weight="bold" /></Button>
           </div>
         </motion.div>
 
@@ -298,8 +305,7 @@ export function HomePage() {
         <p className="mt-1.5 max-w-[60ch] text-sm text-fg-2">{t('home.showSub')}</p>
         <div className="mt-6 grid gap-3 md:h-[420px] md:grid-cols-[1.35fr_1fr] md:grid-rows-2">
           <ShowTile className="md:row-span-2" image={esriSnapshot(DEMO_PLACE.center, 0.03, 900, 900)} icon={<Buildings size={18} />} title={t('cat.bds')}
-            text={t('home.tileBds')} cta={t('home.tryExample')} onClick={() => tryCategory('bds')}
-            sample={<SampleVideo src="/media/mau-bds.mp4" poster="/media/mau-bds.jpg" label={t('home.sampleLabel')} />} />
+            text={t('home.tileBds')} cta={t('home.tryExample')} onClick={() => tryCategory('bds')} />
           <ShowTile pattern icon={<Package size={18} />} title={t('cat.review')}
             text={t('home.tileReview')} cta={t('home.tryExample')} onClick={() => tryCategory('review')} />
           <ShowTile image={esriSnapshot([106.7008, 10.7765], 0.008, 700, 400)} icon={<Storefront size={18} />} title={t('cat.place')}
@@ -319,21 +325,6 @@ export function HomePage() {
         </div>
       </Reveal>
 
-      <Reveal className="mx-auto mt-20 max-w-6xl">
-        <div className="flex items-end justify-between">
-          <h2 className="text-xl font-semibold tracking-tight">{t('home.tplFor', { cat: t(`cat.${category}` as Key).toLowerCase() })}</h2>
-          <Link to="/mau" className="inline-flex items-center gap-1 text-sm text-fg-2 hover:text-fg">{t('home.allTemplates')} <CaretRight size={13} /></Link>
-        </div>
-        <div className="mt-5 grid gap-4 lg:grid-cols-[1.3fr_1fr]">
-          {catTemplates[0] && <TemplateCard t={catTemplates[0]} featured onUse={() => setUsing(catTemplates[0])} />}
-          {catTemplates.length > 1 && (
-            <div className="grid content-start gap-4 sm:grid-cols-2 lg:grid-cols-1">
-              {catTemplates.slice(1, 3).map((t) => <TemplateCard key={t.id} t={t} compact onUse={() => setUsing(t)} />)}
-            </div>
-          )}
-        </div>
-      </Reveal>
-      <CreateProjectDialog template={using} onClose={() => setUsing(null)} />
     </div>
     </MotionConfig>
   )
@@ -347,15 +338,14 @@ function Reveal({ className, children }: { className?: string; children: ReactNo
   )
 }
 
-function ShowTile({ image, pattern, icon, title, text, cta, onClick, className, sample }: { image?: string; pattern?: boolean; icon: ReactNode; title: string; text: string; cta: string; onClick: () => void; className?: string; sample?: ReactNode }) {
+function ShowTile({ image, pattern, icon, title, text, cta, onClick, className }: { image?: string; pattern?: boolean; icon: ReactNode; title: string; text: string; cta: string; onClick: () => void; className?: string }) {
   return (
     <button type="button" onClick={onClick}
       className={cx('raised group relative flex min-h-[200px] flex-col justify-end overflow-hidden rounded-xl p-5 text-left transition-transform active:scale-[0.99]', className)}>
       {image && <img src={image} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-70 transition-[transform,opacity] duration-700 group-hover:scale-[1.04] group-hover:opacity-90" />}
       {pattern && <><div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgb(0_180_216/0.25),transparent_55%)]" /><div className="contour-bg absolute inset-0" /></>}
       <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/60 to-transparent" />
-      {sample && <div className="absolute right-5 top-5 hidden h-[calc(100%-40px)] sm:block">{sample}</div>}
-      <div className={cx('relative', !!sample && 'sm:max-w-[55%]')}>
+      <div className="relative">
         <span className="flex h-8 w-8 items-center justify-center rounded-ctl bg-surface-3/80 text-sky shadow-[inset_0_0_0_1px_var(--border-strong)] backdrop-blur">{icon}</span>
         <h3 className="mt-3 text-lg font-semibold">{title}</h3>
         <p className="mt-1 max-w-[42ch] text-sm leading-relaxed text-fg-2">{text}</p>
@@ -365,22 +355,3 @@ function ShowTile({ image, pattern, icon, title, text, cta, onClick, className, 
   )
 }
 
-/** Video mẫu dọc 9:16 trong khung điện thoại (video Kling của SkyReel, đã cắt bỏ logo; mô tả ô ghi rõ dựng bằng AI). */
-function SampleVideo({ src, poster, label }: { src: string; poster: string; label: string }) {
-  const reduce = useReducedMotion()
-  return (
-    <div className="relative aspect-[9/16] h-full overflow-hidden rounded-[18px] bg-bg shadow-[inset_0_0_0_1px_var(--border-strong),0_24px_60px_-20px_rgb(0_0_0/0.8)] ring-4 ring-surface-2">
-      {reduce
-        ? <img src={poster} alt={label} className="h-full w-full object-cover" />
-        : <video src={src} poster={poster} aria-label={label} className="h-full w-full object-cover" autoPlay muted loop playsInline preload="metadata" />}
-    </div>
-  )
-}
-
-/** Nền video đầu trang (video Kling của SkyReel, cắt 16:9 bỏ logo, nén). Giảm chuyển động: ảnh tĩnh. */
-function HeroVideo() {
-  const reduce = useReducedMotion()
-  const cls = 'h-full w-full object-cover'
-  if (reduce) return <img src="/media/hero-bg.jpg" alt="" className={cls} />
-  return <video className={cls} src="/media/hero-bg.mp4" poster="/media/hero-bg.jpg" autoPlay muted loop playsInline preload="auto" />
-}

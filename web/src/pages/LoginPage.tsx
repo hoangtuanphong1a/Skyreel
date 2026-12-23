@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type K
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '../api/http'
 import { PLANS } from '../api/plans'
-import { seedIfEmpty } from '../api/seed'
 import { zaloSource, type SiteSettings } from '../api/settings'
 import { getUser, login } from '../api/user'
 import { usePlans } from '../app/session'
@@ -235,7 +234,6 @@ export function LoginPage() {
     setBusy(true)
     try {
       await login(username, password)
-      await seedIfEmpty()
       nav(target, { replace: true })
     } catch (err) {
       setError(err instanceof ApiError && err.status !== 0 && err.status < 500 ? tc(err.message) : t('login.failed'))

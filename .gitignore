@@ -19,3 +19,17 @@ docs/Gemini_Generated_Image_*.png
 .env*
 .DS_Store
 Thumbs.db
+
+# lab: thử nghiệm video, media nặng giữ ở máy
+lab/**/*.mp4
+lab/**/*.png
+lab/**/*.jpg
+lab/**/frames-*/
+lab/**/node_modules/
+
+# engine: node_modules + thư mục chạy thử
+engine/node_modules/
+engine/**/frames/
+# mẫu chạy thử dùng dữ liệu tờ rơi của người quen: chỉ giữ ở máy
+engine/samples/
+server/storage/

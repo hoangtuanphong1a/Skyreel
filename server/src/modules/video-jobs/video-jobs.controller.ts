@@ -1,0 +1,76 @@
+import { Body, Controller, Get, Param, Post, Put, Req, Res, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { AgentsService } from './agents';
+import { CreditsService } from './credits';
+import type { VideoSpec } from './spec';
+import { MAX_IMAGE_BYTES, MAX_IMAGES, VideoJobsService } from './video-jobs.service';
+
+type AuthRequest = Request & { user: { id: number; username: string } };
+
+// JobView có trường `status` nên phải bọc { data }: ResponseInterceptor coi object có `status` là vỏ response.
+const wrap = async <T>(p: T | Promise<T>) => ({ data: await p });
+
+@ApiTags('Video jobs')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
+@Controller('video-jobs')
+export class VideoJobsController {
+  constructor(
+    private readonly jobs: VideoJobsService,
+    private readonly agents: AgentsService,
+    private readonly credits: CreditsService,
+  ) {}
+
+  @Post()
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Gửi ảnh + prompt để làm video (đưa vào hàng đợi)' })
+  @UseInterceptors(FilesInterceptor('images', MAX_IMAGES, { limits: { fileSize: MAX_IMAGE_BYTES, files: MAX_IMAGES } }))
+  create(@Req() req: AuthRequest, @Body('prompt') prompt: string, @UploadedFiles() files: Express.Multer.File[]) {
+    return wrap(this.jobs.create(req.user.id, prompt, files));
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'Video của tôi' })
+  list(@Req() req: AuthRequest) {
+    return this.jobs.listMine(req.user.id);
+  }
+
+  @Get('status')
+  @ApiOperation({ summary: 'Agent AI có bật không, số dư credit' })
+  async status(@Req() req: AuthRequest) {
+    return { agentAi: this.agents.claudeEnabled(), credits: await this.credits.balance(req.user.id) };
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Trạng thái, tiến độ, spec của một video' })
+  async get(@Req() req: AuthRequest, @Param('id') id: string) {
+    return wrap(this.jobs.view(await this.jobs.getOwned(req.user.id, id)));
+  }
+
+  @Get(':id/video')
+  @ApiOperation({ summary: 'Tải / phát file MP4' })
+  async video(@Req() req: AuthRequest, @Param('id') id: string, @Res() res: Response) {
+    res.sendFile(await this.jobs.fileOf(req.user.id, id, 'output.mp4'));
+  }
+
+  @Get(':id/input/:name')
+  @ApiOperation({ summary: 'Ảnh khách đã gửi (cho editor)' })
+  async image(@Req() req: AuthRequest, @Param('id') id: string, @Param('name') name: string, @Res() res: Response) {
+    res.sendFile(await this.jobs.fileOf(req.user.id, id, `input/${name}`));
+  }
+
+  @Put(':id/spec')
+  @ApiOperation({ summary: 'Khách tự sửa spec trong editor, render lại (không tốn credit)' })
+  updateSpec(@Req() req: AuthRequest, @Param('id') id: string, @Body() spec: VideoSpec) {
+    return wrap(this.jobs.updateSpec(req.user.id, id, spec));
+  }
+
+  @Post(':id/agent-edit')
+  @ApiOperation({ summary: 'Nhờ agent sửa bằng lời (trừ credit theo token thật)' })
+  agentEdit(@Req() req: AuthRequest, @Param('id') id: string, @Body('instruction') instruction: string) {
+    return wrap(this.jobs.agentEdit(req.user.id, id, instruction || ''));
+  }
+}

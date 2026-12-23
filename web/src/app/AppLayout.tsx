@@ -17,7 +17,6 @@ import { useTheme } from './useTheme'
 const NAV: { to: string; label: Key; end?: boolean }[] = [
   { to: '/', label: 'nav.home', end: true },
   { to: '/du-an', label: 'nav.projects' },
-  { to: '/mau', label: 'nav.templates' },
   { to: '/tep', label: 'nav.files' },
 ]
 

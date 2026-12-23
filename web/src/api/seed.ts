@@ -1,5 +1,4 @@
-import { listProjects } from './projects'
-import { set, stores } from './db'
+import { del, stores } from './db'
 import { getTemplate } from './templates'
 import type { Project } from './types'
 
@@ -23,8 +22,7 @@ export function buildDemoProject(): Project {
   return { ...body, id: 'p_demo_aurora', name: 'Aurora Residence (demo)', address: 'Long Thành, Đồng Nai', texts, createdAt: now, updatedAt: now }
 }
 
-export async function seedIfEmpty() {
-  if ((await listProjects()).length > 0) return
-  const p = buildDemoProject()
-  await set(p.id, p, stores.projects)
+/** Xoá dự án demo mà bản cũ từng tự tạo trong trình duyệt. buildDemoProject chỉ còn dùng cho test. */
+export async function purgeDemo() {
+  await del('p_demo_aurora', stores.projects)
 }

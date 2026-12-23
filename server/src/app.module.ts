@@ -10,6 +10,7 @@ import { PlansModule } from './modules/plans/plans.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { CrmModule } from './modules/crm/crm.module';
 import { WebsiteSettingsModule } from './modules/website-settings/website-settings.module';
+import { VideoJobsModule } from './modules/video-jobs/video-jobs.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { WebsiteSettingsModule } from './modules/website-settings/website-settin
     OrdersModule,
     CrmModule,
     WebsiteSettingsModule,
+    VideoJobsModule,
   ],
   controllers: [AppController],
 })
