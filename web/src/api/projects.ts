@@ -1,0 +1,74 @@
+import { del, get, set, stores, uid, values } from './db'
+import { deleteAssetsOf } from './assets'
+import { currentPlan } from './user'
+import { getTemplate, listTemplates } from './templates'
+import { DataError, LimitError, type LngLat, type Project } from './types'
+
+export function validateProject(raw: unknown): Project {
+  const p = raw as Partial<Project> | undefined
+  if (
+    !p || typeof p !== 'object' || p.schemaVersion !== 1 || typeof p.id !== 'string' || typeof p.name !== 'string' ||
+    !Array.isArray(p.center) || !Array.isArray(p.scenes) || !Array.isArray(p.overlays) || !Array.isArray(p.texts) || !Array.isArray(p.audio)
+  ) {
+    throw new DataError('Không mở được dự án: dữ liệu hỏng hoặc thuộc phiên bản cũ')
+  }
+  return p as Project
+}
+
+export async function listProjects(): Promise<Project[]> {
+  const all = await values(stores.projects)
+  const ok: Project[] = []
+  for (const r of all) {
+    try { ok.push(validateProject(r)) } catch { /* bỏ qua bản ghi hỏng */ }
+  }
+  return ok.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export async function getProject(id: string): Promise<Project> {
+  const raw = await get(id, stores.projects)
+  if (raw === undefined) throw new DataError('Không mở được dự án: không tìm thấy')
+  return validateProject(raw)
+}
+
+export async function saveProject(p: Project): Promise<Project> {
+  const next = { ...p, updatedAt: Math.max(Date.now(), p.updatedAt + 1) }
+  await set(p.id, next, stores.projects)
+  return next
+}
+
+async function assertCanCreate() {
+  const plan = await currentPlan()
+  if (plan.maxProjects !== null && (await listProjects()).length >= plan.maxProjects) {
+    throw new LimitError(`Gói ${plan.name} tạo tối đa ${plan.maxProjects} dự án`)
+  }
+}
+
+export interface CreateInput { name: string; address: string; center: LngLat; templateId: string }
+
+export async function createProject(input: CreateInput): Promise<Project> {
+  await assertCanCreate()
+  const tpl = getTemplate(input.templateId) ?? listTemplates()[0]
+  const now = Date.now()
+  const p: Project = { ...tpl.build(input.center), id: uid('p_'), name: input.name.trim() || 'Dự án chưa đặt tên', address: input.address, createdAt: now, updatedAt: now }
+  await set(p.id, p, stores.projects)
+  return p
+}
+
+export async function duplicateProject(id: string): Promise<Project> {
+  await assertCanCreate()
+  const src = await getProject(id)
+  const now = Date.now()
+  const copy: Project = { ...structuredClone(src), id: uid('p_'), name: `${src.name} (bản sao)`, status: 'draft', createdAt: now, updatedAt: now }
+  await set(copy.id, copy, stores.projects)
+  return copy
+}
+
+export async function renameProject(id: string, name: string) {
+  const p = await getProject(id)
+  return saveProject({ ...p, name: name.trim() || p.name })
+}
+
+export async function deleteProject(id: string) {
+  await deleteAssetsOf(id)
+  await del(id, stores.projects)
+}

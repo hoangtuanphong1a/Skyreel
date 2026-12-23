@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>SkyReel · Editor v3 (mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
+<style>
+  :root{
+    --bg:#100f0e; --panel:#171614; --panel-2:#1e1c1a; --panel-3:#272421; --line:#2c2926; --line-2:#3a3632;
+    --text:#ece8e2; --muted:#9a948b; --dim:#666059;
+    --accent:#f0743e; --accent-2:#ffb48a; --accent-soft:rgba(240,116,62,.14);
+    --sky:#3b6c9e; --sky-2:#2b4f75; --home:#8f6440; --home-2:#6d4b30;
+    --overlay:#4a7f63; --type:#b9503a; --audio:#3e6b59;
+    --r:7px;
+    --contour:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.045' stroke-width='1'%3E%3Cpath d='M-20 60 C 40 20, 80 100, 140 60 S 220 20, 260 70'/%3E%3Cpath d='M-20 90 C 40 50, 80 130, 140 90 S 220 50, 260 100'/%3E%3Cpath d='M-20 120 C 40 80, 80 160, 140 120 S 220 80, 260 130'/%3E%3Cpath d='M-20 150 C 40 110, 80 190, 140 150 S 220 110, 260 160'/%3E%3Cpath d='M-20 180 C 40 140, 80 220, 140 180 S 220 140, 260 190'/%3E%3Cpath d='M-20 210 C 40 170, 80 250, 140 210 S 220 170, 260 220'/%3E%3Cpath d='M-20 30 C 40 -10, 80 70, 140 30 S 220 -10, 260 40'/%3E%3C/g%3E%3C/svg%3E");
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--text);font:12.5px/1.45 "Be Vietnam Pro",system-ui,sans-serif;overflow:hidden}
+  .mono{font-family:"JetBrains Mono",monospace}
+  i.ph{font-size:15px;line-height:1}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  .grow{flex:1}
+
+  .app{display:grid;grid-template-rows:46px minmax(0,1fr) min(352px,44vh);height:100vh;gap:5px;padding:0 5px 5px}
+
+  .top{display:flex;align-items:center;gap:12px;padding:0 12px;margin:0 -5px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14.5px;letter-spacing:-.01em}
+  .brand-mark{width:22px;height:22px;border-radius:6px;background:linear-gradient(160deg,var(--accent-2),var(--accent));display:grid;place-items:center;color:#2a1206}
+  .brand-mark i{font-size:13px}
+  .menu{display:flex;gap:2px;color:var(--muted)}
+  .menu span{padding:4px 8px;border-radius:5px}
+  .menu span:hover{background:var(--panel-2);color:var(--text)}
+  .flight{display:flex;align-items:center;gap:10px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--muted)}
+  .flight b{color:var(--text);font-weight:500}
+  .flight .leg{display:flex;align-items:center;gap:5px}
+  .flight .leg i{color:var(--accent)}
+  .icon-btn{width:28px;height:28px;border-radius:var(--r);display:grid;place-items:center;color:var(--muted)}
+  .icon-btn:hover{background:var(--panel-2);color:var(--text)}
+  .icon-btn.on{color:var(--accent);background:var(--accent-soft)}
+  .btn{height:30px;padding:0 14px;border-radius:var(--r);font-weight:600;display:flex;align-items:center;gap:7px;white-space:nowrap}
+  .btn-ghost{border:1px solid var(--line-2)}
+  .btn-primary{background:var(--accent);color:#2a1206}
+
+  .work{display:grid;grid-template-columns:312px minmax(0,1fr) 312px;gap:5px;min-height:0}
+  .pane{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .pane-head{height:34px;display:flex;align-items:center;gap:4px;padding:0 8px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+  .pane-head .t{padding:4px 9px;border-radius:5px;display:flex;align-items:center;gap:6px}
+  .pane-head .t.on{color:var(--text);background:var(--panel-3)}
+
+  .seg{display:flex;margin:10px 10px 0;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:2px}
+  .seg button{flex:1;padding:6px 0;border-radius:5px;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px}
+  .seg button.on{background:var(--panel-3);color:var(--text)}
+  .src{padding:12px 10px;overflow:auto;flex:1}
+  .sec-t{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--muted);margin:2px 2px 8px}
+  .sec-t b{color:var(--text);font-weight:600}
+  .search{height:32px;border-radius:var(--r);background:var(--bg);border:1px solid var(--line-2);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--dim);margin-bottom:10px}
+  .pois{display:flex;flex-direction:column;gap:2px;margin-bottom:16px}
+  .poi{display:grid;grid-template-columns:26px 1fr auto;align-items:center;gap:8px;padding:6px;border-radius:6px}
+  .poi:hover{background:var(--panel-2)}
+  .poi .ic{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;background:var(--panel-3)}
+  .poi .ic.main{background:var(--accent);color:#2a1206}
+  .poi div{display:flex;flex-direction:column;line-height:1.25}
+  .poi small{color:var(--muted);font-size:10.5px}
+  .poi .add{color:var(--dim)}
+  .poi.in .add{color:var(--accent)}
+  .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+  .item{position:relative;border-radius:6px;overflow:hidden;aspect-ratio:1;background:var(--panel-2)}
+  .item img{width:100%;height:100%;object-fit:cover;display:block}
+  .item span{position:absolute;left:0;right:0;bottom:0;padding:10px 5px 3px;font-size:9.5px;background:linear-gradient(transparent,rgba(0,0,0,.82))}
+  .item.in{box-shadow:inset 0 0 0 2px var(--accent)}
+  .item.drop{display:grid;place-items:center;color:var(--muted);border:1px dashed var(--line-2);background:var(--contour)}
+
+  .monitor{flex:1;position:relative;display:flex;align-items:center;justify-content:center;min-height:0;padding:12px;background:var(--contour),#0c0b0a}
+  .frame{position:relative;height:100%;aspect-ratio:9/16;overflow:hidden;border-radius:4px;box-shadow:0 0 0 1px var(--line-2),0 30px 60px rgba(0,0,0,.6);container-type:size}
+  .frame .sat{position:absolute;inset:-8%;width:116%;height:116%;object-fit:cover;filter:saturate(.72) brightness(.6) contrast(1.08) sepia(.08);transform:rotate(-8deg) scale(1.06)}
+  .frame svg{position:absolute;inset:0;width:100%;height:100%}
+  .safe{position:absolute;inset:7% 6% 15% 6%;border:1px dashed rgba(255,255,255,.14);pointer-events:none}
+  .ttl{position:absolute;left:8%;top:9%;right:8%}
+  .ttl small{display:block;font-size:2.1cqh;letter-spacing:.14em;color:var(--accent-2);font-weight:600}
+  .ttl b{display:block;font-size:4.4cqh;line-height:1.1;font-weight:700;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+  .card{position:absolute;background:var(--type);color:#fff;padding:.9cqh 1.6cqh 1cqh;border-radius:3px;box-shadow:0 6px 18px rgba(0,0,0,.45);white-space:nowrap}
+  .card b{display:block;font-size:3.2cqh;line-height:1;font-weight:700}
+  .card span{font-size:1.9cqh;opacity:.9}
+  .attrib{position:absolute;right:5px;bottom:4px;font-size:1.4cqh;color:rgba(255,255,255,.55)}
+
+  .hud{position:absolute;right:14px;top:14px;width:176px;display:flex;flex-direction:column;gap:8px;z-index:3}
+  .hud-box{background:rgba(16,15,14,.82);backdrop-filter:blur(8px);border:1px solid var(--line-2);border-radius:var(--r);padding:8px}
+  .hud-h{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:var(--muted);margin-bottom:6px}
+  .mini{position:relative;height:96px;border-radius:5px;overflow:hidden;background:#1d2a22}
+  .mini img{width:100%;height:100%;object-fit:cover;filter:saturate(.6) brightness(.7)}
+  .mini svg{position:absolute;inset:0;width:100%;height:100%}
+  .readout{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}
+  .readout div{display:flex;flex-direction:column;align-items:center;padding:4px 0;border-radius:5px;background:rgba(30,28,26,.9);border:1px solid var(--line)}
+  .readout small{font-size:9px;color:var(--muted)}
+  .readout b{font-family:"JetBrains Mono",monospace;font-size:12px;font-weight:600}
+  .hud-toggle{position:absolute;left:14px;top:14px;z-index:3;display:flex;gap:4px}
+  .chip{display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;background:rgba(16,15,14,.82);border:1px solid var(--line-2);font-size:11px;color:var(--muted)}
+  .chip.on{color:var(--accent);border-color:rgba(240,116,62,.5)}
+
+  .transport{height:42px;display:flex;align-items:center;gap:6px;padding:0 10px;border-top:1px solid var(--line)}
+  .tc{font-size:12px;color:var(--muted)}
+  .tc b{color:var(--accent);font-weight:500}
+  .play{width:32px;height:32px;border-radius:50%;background:var(--text);color:var(--bg);display:grid;place-items:center}
+  .play i{font-size:13px}
+  .pill{padding:3px 9px;border-radius:999px;background:var(--panel-3);font-size:11px;color:var(--muted)}
+
+  .insp{padding:12px;overflow:auto;flex:1}
+  .ctx{display:flex;align-items:center;gap:10px;padding:10px;border-radius:var(--r);background:var(--panel-2);margin-bottom:12px}
+  .ctx .ic{width:32px;height:32px;border-radius:7px;background:var(--sky);display:grid;place-items:center}
+  .ctx div{display:flex;flex-direction:column;line-height:1.25}
+  .ctx small{color:var(--muted);font-size:11px}
+  .grp{padding:10px 0 12px;border-top:1px solid var(--line)}
+  .grp > b{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:10px}
+  .grp > b span{color:var(--muted);font-weight:400;font-size:11px}
+  .prop{display:grid;grid-template-columns:72px 1fr 64px 16px;white-space:nowrap;align-items:center;gap:8px;padding:4px 0;color:var(--muted)}
+  .prop .num{font-family:"JetBrains Mono",monospace;color:var(--text);text-align:right}
+  .slider{height:3px;background:var(--line-2);border-radius:2px;position:relative}
+  .slider::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--p);background:var(--accent);border-radius:2px}
+  .slider::after{content:"";position:absolute;left:var(--p);top:-4px;width:11px;height:11px;border-radius:50%;background:var(--text);transform:translateX(-50%)}
+  .kf{width:8px;height:8px;transform:rotate(45deg);border:1.5px solid var(--dim);justify-self:center}
+  .kf.on{background:var(--accent);border-color:var(--accent)}
+  .curve{height:64px;border-radius:6px;background:var(--bg);border:1px solid var(--line);position:relative;margin-top:4px}
+  .curve svg{position:absolute;inset:0;width:100%;height:100%}
+  .easing{display:flex;gap:4px;margin-top:8px}
+  .easing span{flex:1;text-align:center;padding:5px 0;border-radius:5px;background:var(--panel-2);color:var(--muted);font-size:11px}
+  .easing span.on{background:var(--accent-soft);color:var(--accent)}
+  .landing{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .landing div{border:1px solid var(--line-2);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:2px}
+  .landing div small{color:var(--muted);font-size:10.5px}
+  .landing div.on{border-color:var(--accent);background:var(--accent-soft)}
+
+  .tl{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);display:grid;grid-template-rows:38px minmax(0,1fr);min-height:0;overflow:hidden}
+  .tl-bar{display:flex;align-items:center;gap:4px;padding:0 8px;border-bottom:1px solid var(--line)}
+  .tl-bar .div{width:1px;height:18px;background:var(--line-2);margin:0 6px}
+  .quick{display:flex;gap:6px}
+  .quick button{display:flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;border:1px solid var(--line-2);color:var(--text);font-size:11.5px;white-space:nowrap}
+  .quick button i{color:var(--accent);font-size:13px}
+  .quick button:hover{background:var(--panel-2)}
+  .zoom{display:flex;align-items:center;gap:8px;color:var(--muted)}
+  .zoom .slider{width:80px;--p:45%}
+  .zoom .slider::before{display:none}
+
+  .tl-body{display:grid;grid-template-columns:164px minmax(0,1fr);min-height:0}
+  .heads{border-right:1px solid var(--line)}
+  .heads .h{display:flex;align-items:center;gap:7px;padding:0 10px;border-bottom:1px solid var(--line);color:var(--muted)}
+  .heads .h .name{flex:1;color:var(--text);font-size:11.5px;display:flex;flex-direction:column;line-height:1.2}
+  .heads .h .name small{color:var(--dim);font-size:10px}
+  .heads .h i{font-size:13px}
+  .heads .h .id{width:22px;height:18px;border-radius:4px;background:var(--panel-3);display:grid;place-items:center;font-size:10px;font-family:"JetBrains Mono",monospace}
+  .heads .h.on .id{background:var(--accent);color:#2a1206;font-weight:600}
+  .lanes{position:relative;overflow:hidden}
+  .chapters{height:30px;position:relative;border-bottom:1px solid var(--line)}
+  .chap{position:absolute;top:5px;bottom:5px;border-radius:5px;display:flex;align-items:center;gap:7px;padding:0 10px;font-size:11px;font-weight:600;letter-spacing:.04em}
+  .chap small{font-weight:400;letter-spacing:0;color:rgba(255,255,255,.6)}
+  .chap.sky{background:linear-gradient(90deg,var(--sky-2),rgba(43,79,117,.35))}
+  .chap.home{background:linear-gradient(90deg,var(--home-2),rgba(109,75,48,.3))}
+  .chap.home{padding-left:96px}
+  .ruler{height:22px;position:relative;border-bottom:1px solid var(--line);font-size:10px;color:var(--dim);
+    background:repeating-linear-gradient(90deg,var(--line-2) 0 1px,transparent 1px 2%) 0 16px/100% 6px no-repeat}
+  .ruler span{position:absolute;top:3px;transform:translateX(-50%)}
+  .lane{position:relative;border-bottom:1px solid var(--line)}
+  .lane.t1{height:32px}.lane.v2{height:32px}.lane.v1{height:64px}.lane.a1{height:32px}.lane.a2{height:32px}
+  .heads .h .name small{white-space:nowrap}
+  .clip{position:absolute;top:4px;bottom:4px;border-radius:5px;overflow:hidden;font-size:11px;font-weight:500;white-space:nowrap;border:1px solid rgba(255,255,255,.09)}
+  .clip .lbl{position:absolute;left:7px;top:4px;z-index:2;display:flex;align-items:center;gap:5px;text-shadow:0 1px 3px rgba(0,0,0,.85)}
+  .clip .strip{position:absolute;inset:0;background-size:auto 100%;background-repeat:repeat-x;opacity:.55}
+  .clip.sky{background:var(--sky)}
+  .clip.home{background:var(--home)}
+  .clip.home .strip{opacity:.85;top:20px}
+  .clip.ov{background:var(--overlay)}
+  .clip.type{background:var(--type)}
+  .clip.audio{background:var(--audio)}
+  .clip.ov .lbl,.clip.type .lbl{top:50%;transform:translateY(-50%)}
+  .clip.sel{border:2px solid var(--accent-2);box-shadow:0 0 0 3px rgba(240,116,62,.2)}
+  .alt{position:absolute;inset:0;z-index:1}
+  .wave{position:absolute;inset:16px 4px 3px;background:repeating-linear-gradient(90deg,rgba(220,255,235,.55) 0 2px,transparent 2px 4px);
+    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 20' preserveAspectRatio='none'%3E%3Cpath d='M0 10 Q5 2 10 10 T20 10 T30 6 T40 10 T50 3 T60 10 T70 8 T80 10 T90 2 T100 10 T110 7 T120 10 T130 4 T140 10 T150 9 T160 10 T170 3 T180 10 T190 6 T200 10 V20 H0Z' /%3E%3C/svg%3E") 0 0/100% 100%}
+  .clip.audio .lbl{top:1px}
+  .land{position:absolute;top:0;bottom:0;width:0;border-left:1.5px dashed var(--accent);z-index:4;pointer-events:none}
+  .land-flag{position:absolute;top:4px;left:0;transform:translateX(-50%);display:flex;align-items:center;gap:5px;padding:3px 8px 3px 6px;border-radius:999px;background:var(--accent);color:#2a1206;font-size:10.5px;font-weight:600;white-space:nowrap;pointer-events:auto;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+  .land-flag i{font-size:13px}
+  .playhead{position:absolute;top:30px;bottom:0;width:1.5px;background:var(--text);z-index:5;pointer-events:none}
+  .playhead::before{content:"";position:absolute;top:0;left:-6px;width:13px;height:13px;background:var(--text);clip-path:polygon(0 0,100% 0,100% 60%,50% 100%,0 60%)}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="brand"><div class="brand-mark"><i class="ph-bold ph-airplane-tilt"></i></div>SkyReel</div>
+    <div class="menu"><span>Tệp</span><span>Sửa</span><span>Cảnh</span><span>Xem</span><span>Trợ giúp</span></div>
+    <div class="grow"></div>
+    <div class="flight">
+      <b>Aurora Residence</b>
+      <span class="leg"><i class="ph ph-globe-hemisphere-east"></i>Trên cao 8.0s</span>
+      <i class="ph ph-caret-right" style="font-size:11px"></i>
+      <span class="leg"><i class="ph ph-house-line"></i>Vào nhà 17.0s</span>
+    </div>
+    <div class="grow"></div>
+    <button class="icon-btn"><i class="ph ph-arrow-counter-clockwise"></i></button>
+    <button class="icon-btn"><i class="ph ph-arrow-clockwise"></i></button>
+    <button class="btn btn-ghost"><i class="ph ph-play-circle"></i>Xem thử</button>
+    <button class="btn btn-primary"><i class="ph-bold ph-export"></i>Xuất video</button>
+  </header>
+
+  <div class="work">
+    <section class="pane">
+      <div class="pane-head"><span class="t on"><i class="ph ph-folder-simple"></i>Nguồn</span><span class="t"><i class="ph ph-shapes"></i>Kiểu thẻ</span><span class="t"><i class="ph ph-music-notes"></i>Âm thanh</span></div>
+      <div class="seg"><button class="on"><i class="ph ph-map-pin-area"></i>Bản đồ</button><button><i class="ph ph-images"></i>Ảnh dự án</button></div>
+      <div class="src">
+        <div class="search"><i class="ph ph-magnifying-glass"></i>Tìm địa điểm, đường, tiện ích…</div>
+        <div class="sec-t"><b>Điểm trên bản đồ</b><span>5</span></div>
+        <div class="pois">
+          <div class="poi in"><span class="ic main"><i class="ph-fill ph-map-pin"></i></span><div>Aurora Residence<small>Khu đất 12,4 ha · đã tô</small></div><i class="ph ph-check-circle add"></i></div>
+          <div class="poi in"><span class="ic"><i class="ph ph-road-horizon"></i></span><div>Cao tốc TP.HCM - Long Thành<small>Tuyến đường · 5 phút</small></div><i class="ph ph-check-circle add"></i></div>
+          <div class="poi"><span class="ic"><i class="ph ph-airplane"></i></span><div>Sân bay Long Thành<small>Điểm đến · 12 phút</small></div><i class="ph ph-plus-circle add"></i></div>
+          <div class="poi"><span class="ic"><i class="ph ph-graduation-cap"></i></span><div>Trường liên cấp<small>Tiện ích · 800 m</small></div><i class="ph ph-plus-circle add"></i></div>
+          <div class="poi"><span class="ic"><i class="ph ph-shopping-bag"></i></span><div>Trung tâm thương mại<small>Tiện ích · 2,1 km</small></div><i class="ph ph-plus-circle add"></i></div>
+        </div>
+        <div class="sec-t"><b>Ảnh đối tác gửi</b><span>6</span></div>
+        <div class="grid">
+          <div class="item in"><img src="https://picsum.photos/seed/skyreel-tower-render/200/200" alt=""><span>Phối cảnh</span></div>
+          <div class="item in"><img src="https://picsum.photos/seed/skyreel-floorplan-b/200/200" alt=""><span>Mặt bằng</span></div>
+          <div class="item in"><img src="https://picsum.photos/seed/skyreel-living-room/200/200" alt=""><span>Phòng khách</span></div>
+          <div class="item"><img src="https://picsum.photos/seed/skyreel-bedroom-2/200/200" alt=""><span>Phòng ngủ</span></div>
+          <div class="item"><img src="https://picsum.photos/seed/skyreel-pool-deck/200/200" alt=""><span>Hồ bơi</span></div>
+          <div class="item drop"><i class="ph ph-plus" style="font-size:18px"></i></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane">
+      <div class="pane-head"><span class="t on"><i class="ph ph-monitor-play"></i>Xem trước</span><span class="grow"></span><span class="pill">Dọc 9:16</span><span class="pill">1080p</span></div>
+      <div class="monitor">
+        <div class="hud-toggle"><span class="chip on"><i class="ph ph-compass"></i>HUD bay</span><span class="chip"><i class="ph ph-frame-corners"></i>Vùng an toàn</span></div>
+        <div class="frame">
+          <img class="sat" src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=106.985,10.735,107.055,10.835&bboxSR=4326&imageSR=3857&size=540,960&format=jpg&f=image" alt="Ảnh vệ tinh khu vực Long Thành">
+          <svg viewBox="0 0 90 160" preserveAspectRatio="none">
+            <path d="M-5 132 C 18 118, 30 112, 52 96 S 84 74, 98 66" stroke="#b9503a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+            <polygon points="30,66 58,58 66,74 62,96 40,104 26,88" fill="rgba(240,116,62,.42)" stroke="#fff" stroke-width=".7" stroke-linejoin="round"/>
+            <line x1="64" y1="70" x2="72" y2="50" stroke="#fff" stroke-width=".4"/>
+            <circle cx="64" cy="70" r="1.6" fill="none" stroke="#fff" stroke-width=".5"/>
+            <line x1="20" y1="122" x2="14" y2="140" stroke="#fff" stroke-width=".4"/>
+            <circle cx="20" cy="122" r="1.6" fill="none" stroke="#fff" stroke-width=".5"/>
+          </svg>
+          <div class="safe"></div>
+          <div class="ttl"><small>LONG THÀNH · ĐỒNG NAI</small><b>Aurora Residence</b></div>
+          <div class="card" style="left:56%;top:24%"><b>1.200 CĂN</b><span>Quy mô dự án</span></div>
+          <div class="card" style="left:6%;top:86%"><b>5 PHÚT</b><span>ra cao tốc Long Thành</span></div>
+          <div class="attrib">Esri, Maxar, Earthstar Geographics</div>
+        </div>
+        <div class="hud">
+          <div class="hud-box">
+            <div class="hud-h"><span>Vị trí camera</span><i class="ph ph-arrows-out-simple"></i></div>
+            <div class="mini">
+              <img src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=106.92,10.70,107.12,10.87&bboxSR=4326&imageSR=3857&size=320,192&format=jpg&f=image" alt="">
+              <svg viewBox="0 0 160 96">
+                <path d="M18 18 C 50 30, 70 44, 86 52" stroke="#ffb48a" stroke-width="1.2" stroke-dasharray="3 3" fill="none"/>
+                <polygon points="86,52 112,36 118,58" fill="rgba(240,116,62,.35)" stroke="#f0743e" stroke-width=".8"/>
+                <circle cx="86" cy="52" r="3.5" fill="#f0743e" stroke="#fff" stroke-width="1"/>
+                <polygon points="108,46 118,44 120,52 112,56" fill="rgba(240,116,62,.6)" stroke="#fff" stroke-width=".6"/>
+                <g transform="translate(144 16)"><circle r="9" fill="rgba(16,15,14,.8)" stroke="#3a3632"/><path d="M0 -6 L3 2 L0 0 L-3 2Z" fill="#f0743e"/></g>
+              </svg>
+            </div>
+          </div>
+          <div class="readout">
+            <div><small>ĐỘ CAO</small><b>1.240m</b></div>
+            <div><small>NGHIÊNG</small><b>42°</b></div>
+            <div><small>HƯỚNG</small><b>18°B</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="transport">
+        <span class="tc mono"><b>00:06.2</b> / 00:25.0</span>
+        <div class="grow"></div>
+        <button class="icon-btn"><i class="ph ph-skip-back"></i></button>
+        <button class="icon-btn"><i class="ph ph-caret-left"></i></button>
+        <button class="play"><i class="ph-fill ph-play"></i></button>
+        <button class="icon-btn"><i class="ph ph-caret-right"></i></button>
+        <button class="icon-btn"><i class="ph ph-skip-forward"></i></button>
+        <div class="grow"></div>
+        <button class="icon-btn"><i class="ph ph-speaker-high"></i></button>
+        <button class="icon-btn"><i class="ph ph-corners-out"></i></button>
+      </div>
+    </section>
+
+    <section class="pane">
+      <div class="pane-head"><span class="t on"><i class="ph ph-sliders-horizontal"></i>Thuộc tính</span></div>
+      <div class="insp">
+        <div class="ctx"><span class="ic"><i class="ph ph-drone"></i></span><div><b>Cảnh bản đồ: Nghiêng 3D</b><small>Chương Trên cao · 5.2s đến 8.0s</small></div></div>
+
+        <div class="grp">
+          <b>Camera <span>keyframe tại 06.2s</span></b>
+          <div class="prop"><span>Độ cao</span><div class="slider" style="--p:38%"></div><span class="num">1.240 m</span><span class="kf on"></span></div>
+          <div class="prop"><span>Nghiêng</span><div class="slider" style="--p:62%"></div><span class="num">42°</span><span class="kf on"></span></div>
+          <div class="prop"><span>Hướng nhìn</span><div class="slider" style="--p:20%"></div><span class="num">18° B</span><span class="kf"></span></div>
+          <div class="prop"><span>Tâm nhìn</span><span style="color:var(--text);grid-column:span 2">Khu đất Aurora</span><i class="ph ph-crosshair" style="justify-self:center"></i></div>
+        </div>
+
+        <div class="grp">
+          <b>Đường độ cao <span>cả chương Trên cao</span></b>
+          <div class="curve">
+            <svg viewBox="0 0 280 64" preserveAspectRatio="none">
+              <path d="M0 6 C 60 6, 80 10, 110 28 S 170 52, 200 54 S 260 56, 280 56 V64 H0Z" fill="rgba(59,108,158,.18)"/>
+              <path d="M0 6 C 60 6, 80 10, 110 28 S 170 52, 200 54 S 260 56, 280 56" stroke="#5b8cc0" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/>
+              <line x1="217" y1="0" x2="217" y2="64" stroke="#ece8e2" stroke-width="1" vector-effect="non-scaling-stroke"/>
+            </svg>
+          </div>
+          <div class="easing"><span>Đều</span><span class="on">Êm vào ra</span><span>Lao nhanh</span></div>
+        </div>
+
+        <div class="grp">
+          <b>Hạ cánh vào nhà <span>tại 08.0s</span></b>
+          <div class="landing">
+            <div class="on"><b>Lao xuyên mây</b><small>Mờ trắng 0,6s</small></div>
+            <div><b>Zoom vào ảnh</b><small>Phối cảnh hiện dần</small></div>
+            <div><b>Cắt thẳng</b><small>Không hiệu ứng</small></div>
+            <div><b>Lật cảnh</b><small>Xoay 3D 0,4s</small></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="tl">
+    <div class="tl-bar">
+      <button class="icon-btn on"><i class="ph ph-cursor"></i></button>
+      <button class="icon-btn"><i class="ph ph-scissors"></i></button>
+      <button class="icon-btn"><i class="ph ph-magnet"></i></button>
+      <button class="icon-btn"><i class="ph ph-trash"></i></button>
+      <span class="div"></span>
+      <div class="quick">
+        <button><i class="ph ph-currency-circle-dollar"></i>Thêm thẻ giá</button>
+        <button><i class="ph ph-path"></i>Đo đường tới…</button>
+        <button><i class="ph ph-polygon"></i>Tô khu đất</button>
+        <button><i class="ph ph-storefront"></i>Tiện ích quanh dự án</button>
+      </div>
+      <div class="grow"></div>
+      <div class="zoom"><i class="ph ph-magnifying-glass-minus"></i><div class="slider"></div><i class="ph ph-magnifying-glass-plus"></i></div>
+    </div>
+    <div class="tl-body">
+      <div class="heads">
+        <div class="h" style="height:30px"><span class="name" style="color:var(--muted)">Chương</span></div>
+        <div class="h" style="height:22px"></div>
+        <div class="h" style="height:33px"><span class="id">T1</span><span class="name">Chữ, số liệu</span><i class="ph ph-eye"></i><i class="ph ph-lock-simple-open"></i></div>
+        <div class="h" style="height:33px"><span class="id">V2</span><span class="name">Lớp bản đồ</span><i class="ph ph-eye"></i><i class="ph ph-lock-simple-open"></i></div>
+        <div class="h on" style="height:65px"><span class="id">V1</span><span class="name">Cảnh quay<small>kẻ cam = độ cao</small></span><i class="ph ph-eye"></i><i class="ph ph-lock-simple-open"></i></div>
+        <div class="h" style="height:33px"><span class="id">A1</span><span class="name">Giọng đọc</span><i class="ph ph-speaker-high"></i><i class="ph ph-lock-simple-open"></i></div>
+        <div class="h" style="height:33px"><span class="id">A2</span><span class="name">Nhạc nền</span><i class="ph ph-speaker-high"></i><i class="ph ph-lock-simple-open"></i></div>
+      </div>
+
+      <div class="lanes">
+        <div class="chapters">
+          <div class="chap sky" style="left:.3%;width:31.4%"><i class="ph ph-globe-hemisphere-east"></i>TRÊN CAO <small>bản đồ · 3 cảnh</small></div>
+          <div class="chap home" style="left:32.3%;width:67.4%"><i class="ph ph-house-line"></i>VÀO NHÀ <small>clip từ ảnh · 3 cảnh</small></div>
+        </div>
+        <div class="ruler mono">
+          <span style="left:1.5%">0s</span><span style="left:20%">5s</span><span style="left:40%">10s</span><span style="left:60%">15s</span><span style="left:80%">20s</span><span style="left:98%">25s</span>
+        </div>
+
+        <div class="lane t1">
+          <div class="clip type" style="left:2%;width:12%"><span class="lbl"><i class="ph ph-text-t"></i>Aurora Residence</span></div>
+          <div class="clip type" style="left:15.5%;width:14%"><span class="lbl">5 PHÚT ra cao tốc</span></div>
+          <div class="clip type" style="left:20%;width:11.5%;top:auto;height:12px;bottom:2px;font-size:9.5px"><span class="lbl" style="top:-1px;transform:none">1.200 CĂN</span></div>
+          <div class="clip type" style="left:54%;width:18%"><span class="lbl"><i class="ph ph-currency-circle-dollar"></i>Từ 2,8 tỷ · 2PN 68 m²</span></div>
+          <div class="clip type" style="left:84%;width:15.5%"><span class="lbl">Liên hệ xem nhà</span></div>
+        </div>
+
+        <div class="lane v2">
+          <div class="clip ov" style="left:8%;width:23.5%"><span class="lbl"><i class="ph ph-polygon"></i>Khu đất Aurora</span></div>
+          <div class="clip ov" style="left:16%;width:15.5%;top:auto;height:12px;bottom:2px;font-size:9.5px"><span class="lbl" style="top:-1px;transform:none">Tuyến cao tốc</span></div>
+        </div>
+
+        <div class="lane v1">
+          <div class="clip sky" style="left:0%;width:10.4%"><span class="lbl"><i class="ph ph-globe-hemisphere-east"></i>Vệ tinh</span><div class="strip" style="background-image:url('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=105.5,9.5,108.5,12.5&bboxSR=4326&imageSR=3857&size=80,80&format=jpg&f=image')"></div></div>
+          <div class="clip sky" style="left:10.4%;width:10.4%"><span class="lbl">Hạ xuống</span><div class="strip" style="background-image:url('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=106.85,10.65,107.15,10.95&bboxSR=4326&imageSR=3857&size=80,80&format=jpg&f=image')"></div></div>
+          <div class="clip sky sel" style="left:20.8%;width:11.2%"><span class="lbl">Nghiêng 3D</span><div class="strip" style="background-image:url('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=106.99,10.75,107.05,10.81&bboxSR=4326&imageSR=3857&size=80,80&format=jpg&f=image')"></div></div>
+          <svg class="alt" viewBox="0 0 1000 76" preserveAspectRatio="none" style="width:100%;height:100%;pointer-events:none">
+            <path d="M2 24 C 80 24, 120 26, 160 38 S 260 62, 300 64 L 318 66" stroke="#ffb48a" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div class="clip home" style="left:32.3%;width:19.7%"><span class="lbl"><i class="ph ph-arrows-in"></i>Phối cảnh · đẩy vào</span><div class="strip" style="background-image:url('https://picsum.photos/seed/skyreel-tower-render/100/60')"></div></div>
+          <div class="clip home" style="left:52%;width:22%"><span class="lbl"><i class="ph ph-arrows-horizontal"></i>Mặt bằng · lia ngang</span><div class="strip" style="background-image:url('https://picsum.photos/seed/skyreel-floorplan-b/100/60')"></div></div>
+          <div class="clip home" style="left:74%;width:26%"><span class="lbl"><i class="ph ph-person-simple-walk"></i>Phòng khách · bay xuyên</span><div class="strip" style="background-image:url('https://picsum.photos/seed/skyreel-living-room/100/60')"></div></div>
+        </div>
+
+        <div class="lane a1">
+          <div class="clip audio" style="left:4%;width:88%"><span class="lbl"><i class="ph ph-microphone"></i>Giọng đọc: nam, miền Nam</span><div class="wave"></div></div>
+        </div>
+        <div class="lane a2">
+          <div class="clip audio" style="left:0%;width:100%;background:#33584a"><span class="lbl"><i class="ph ph-music-note"></i>Nhạc nền: ấm, chậm</span><div class="wave" style="opacity:.65"></div></div>
+        </div>
+
+        <div class="land" style="left:32%"><div class="land-flag"><i class="ph-bold ph-airplane-landing"></i>Hạ cánh 08.0s</div></div>
+        <div class="playhead" style="left:24.8%"></div>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

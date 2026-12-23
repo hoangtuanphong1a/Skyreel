@@ -1,0 +1,21 @@
+# phụ thuộc và bản build
+node_modules/
+dist/
+*.tsbuildinfo
+
+# trạng thái máy chủ brainstorm (giữ lại mockup trong content/)
+.superpowers/brainstorm/.last-*
+.superpowers/brainstorm/*/state/
+
+# research: chỉ giữ bài phân tích .md, không phát tán ảnh/video của người khác
+research/**/*
+!research/**/
+!research/**/*.md
+
+# media thô nặng trong docs (giữ ở máy)
+docs/*.mp4
+docs/Gemini_Generated_Image_*.png
+
+.env*
+.DS_Store
+Thumbs.db

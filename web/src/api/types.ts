@@ -1,0 +1,155 @@
+import type { Feature } from 'geojson'
+
+export type LngLat = [number, number]
+
+export interface CameraKey {
+  /** giây, tính từ đầu cảnh */
+  t: number
+  center: LngLat
+  /** mét */
+  altitude: number
+  pitch: number
+  bearing: number
+}
+
+export type Easing = 'linear' | 'easeInOut' | 'fast'
+
+interface Timed { id: string; start: number; duration: number }
+
+export interface MapScene extends Timed {
+  kind: 'map'
+  keys: CameraKey[]
+  easing: Easing
+  label: string
+}
+
+export type PhotoMotion = 'pushIn' | 'pullOut' | 'pan' | 'flyThrough'
+
+export interface PhotoScene extends Timed {
+  kind: 'photo'
+  /** rỗng = chỗ trống chờ thả ảnh */
+  assetId: string
+  motion: PhotoMotion
+  speed: number
+  label: string
+}
+
+export type Scene = MapScene | PhotoScene
+
+export interface Overlay extends Timed {
+  kind: 'plot' | 'route' | 'pin'
+  name: string
+  geojson: Feature
+  color: string
+  width?: number
+  estimated?: boolean
+  /** cho tuyến: phút di chuyển */
+  minutes?: number
+}
+
+export type TextAnchor = { type: 'geo'; at: LngLat } | { type: 'screen'; x: number; y: number }
+export type CardStyle = 'tilt' | 'pin' | 'bare'
+
+export interface TextItem extends Timed {
+  kind: 'title' | 'stat' | 'price' | 'cta'
+  text: string
+  sub?: string
+  anchor: TextAnchor
+  color: string
+  style: CardStyle
+  enter: 'pop' | 'slide' | 'fade'
+}
+
+export interface AudioItem extends Timed {
+  track: 'voice' | 'music'
+  source: string
+  label: string
+  volume: number
+  fadeIn: number
+  fadeOut: number
+}
+
+export type LandingStyle = 'clouds' | 'zoomPhoto' | 'cut' | 'flip'
+export interface Landing { t: number; style: LandingStyle; duration: number }
+
+export type Aspect = '9:16' | '16:9'
+
+export interface Project {
+  id: string
+  schemaVersion: 1
+  name: string
+  address: string
+  center: LngLat
+  aspect: Aspect
+  templateId?: string
+  scenes: Scene[]
+  overlays: Overlay[]
+  texts: TextItem[]
+  audio: AudioItem[]
+  landing: Landing | null
+  coverAssetId?: string
+  status: 'draft' | 'exported'
+  createdAt: number
+  updatedAt: number
+}
+
+export type ProjectBody = Omit<Project, 'id' | 'name' | 'address' | 'createdAt' | 'updatedAt'>
+
+export type AssetLabel = 'phoi-canh' | 'mat-bang' | 'can-mau' | 'tien-ich' | 'khac'
+
+export interface Asset {
+  id: string
+  projectId: string
+  name: string
+  label: AssetLabel
+  blob: Blob
+  type: string
+  size: number
+  width: number
+  height: number
+  createdAt: number
+}
+
+export type PlanId = 'free' | 'basic' | 'pro' | 'agency'
+export interface Plan {
+  id: PlanId
+  name: string
+  priceVnd: number
+  maxProjects: number | null
+  maxSeconds: number
+  exportLabel: string
+  resolutions: ('720p' | '1080p' | '4K')[]
+  watermark: boolean
+  aiClips: number
+  brand: boolean
+  clientWork: 'no' | 'yes' | 'multi'
+  storageMb: number
+}
+
+export interface User {
+  id: string
+  name: string
+  email: string
+  plan: PlanId
+  brand: { company: string; color: string; logoAssetId?: string }
+}
+
+export interface Template {
+  id: string
+  name: string
+  description: string
+  previewImage: string
+  tags: string[]
+  build(center: LngLat): ProjectBody
+}
+
+export class DataError extends Error { name = 'DataError' }
+export class LimitError extends Error { name = 'LimitError' }
+export class UploadError extends Error {
+  name = 'UploadError'
+  reason: 'type' | 'size' | 'quota'
+  constructor(reason: 'type' | 'size' | 'quota', message: string) {
+    super(message)
+    this.reason = reason
+  }
+}

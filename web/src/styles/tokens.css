@@ -1,0 +1,56 @@
+/* Bảng màu SkyReel: chỉ 5 màu này + xám trung tính. Đỏ/xanh lá chỉ cho trạng thái. */
+:root {
+  --c-navy: #03045e;
+  --c-blue: #0077b6;
+  --c-cyan: #00b4d8;
+  --c-sky: #90e0ef;
+  --c-mist: #caf0f8;
+  --c-danger: #e5484d;
+  --c-success: #30a46c;
+  --radius-card: 8px;
+  --radius-ctl: 6px;
+  /* vân đường đồng mức cho vùng trống */
+  --contour: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' fill='none' stroke='%2390a4b8' stroke-opacity='.18' stroke-width='1'%3E%3Cpath d='M-20 60c40-30 80 20 130-5s90-40 150 0'/%3E%3Cpath d='M-20 100c50-25 90 25 140 0s80-35 140 5'/%3E%3Cpath d='M-20 140c45-20 85 30 135 5s95-30 145 10'/%3E%3Cpath d='M-20 180c50-30 90 20 140 0s85-25 140 10'/%3E%3Cellipse cx='170' cy='40' rx='26' ry='14'/%3E%3Cellipse cx='170' cy='40' rx='12' ry='6'/%3E%3C/svg%3E");
+}
+
+[data-theme='light'] {
+  --bg: #f6f8fa;
+  --surface: #fcfdfe;
+  --surface-2: #eef1f5;
+  --surface-3: #e3e8ee;
+  --border: #dde3ea;
+  --border-strong: #c5ced8;
+  --text: #121821;
+  --text-2: #4a5563;
+  --text-3: #6b7685;
+  --accent: var(--c-blue);
+  --accent-hover: #00669c;
+  --accent-text: #fcfdfe;
+  --accent-soft: #e6f6fa;
+  --highlight: var(--c-navy);
+  --focus: var(--c-cyan);
+  --shadow: 0 1px 2px rgb(3 4 94 / 0.06), 0 8px 24px rgb(3 4 94 / 0.06);
+  color-scheme: light;
+}
+
+[data-theme='editor'] {
+  --bg: #0d0f14;
+  --surface: #141821;
+  --surface-2: #1b202b;
+  --surface-3: #232937;
+  --border: #262c38;
+  --border-strong: #343c4b;
+  --text: #e6edf3;
+  --text-2: #a3adbb;
+  --text-3: #7a8493;
+  --accent: var(--c-cyan);
+  --accent-hover: #19c2e3;
+  --accent-text: #061018;
+  --accent-soft: rgb(0 180 216 / 0.14);
+  --highlight: var(--c-mist);
+  --focus: var(--c-cyan);
+  --shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+  --chapter-sky: var(--c-navy);
+  --chapter-home: #3a3530;
+  color-scheme: dark;
+}
