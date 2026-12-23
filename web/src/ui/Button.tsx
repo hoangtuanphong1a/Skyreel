@@ -9,7 +9,7 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-accent text-accent-fg hover:bg-accent-hover',
+  primary: 'btn-glow bg-accent text-accent-fg hover:bg-accent-hover',
   ghost: 'border border-line bg-transparent text-fg hover:bg-surface-2',
   subtle: 'bg-transparent text-fg-2 hover:bg-surface-2 hover:text-fg',
   danger: 'bg-danger text-[#fcfdfe] hover:opacity-90',

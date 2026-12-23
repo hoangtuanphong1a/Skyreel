@@ -76,7 +76,7 @@ function AccountMenu() {
 }
 
 export function AppLayout() {
-  useTheme('light')
+  useTheme('dark')
   const { user } = useUser()
   const [menu, setMenu] = useState(false)
   const loc = useLocation()

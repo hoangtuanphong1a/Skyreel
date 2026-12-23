@@ -5,7 +5,7 @@ import './styles/global.css'
 import { routes } from './app/router'
 import { Toaster } from './ui/Toast'
 
-document.documentElement.dataset.theme = 'light'
+document.documentElement.dataset.theme = 'dark'
 const router = createBrowserRouter(routes)
 
 createRoot(document.getElementById('root')!).render(

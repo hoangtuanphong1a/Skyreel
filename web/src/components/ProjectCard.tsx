@@ -36,7 +36,7 @@ export function ProjectCard({ project, onRename, onDuplicate, onDelete }: Props)
       <Link to={to} className="relative block aspect-[4/5] overflow-hidden rounded-card border border-line bg-surface-2">
         <img src={cover} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
         <span className="absolute inset-0 flex items-center justify-center bg-[rgb(3_4_94/0.35)] opacity-0 transition-opacity group-hover:opacity-100">
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-navy"><Play size={18} weight="fill" /></span>
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-mist text-navy"><Play size={18} weight="fill" /></span>
         </span>
       </Link>
       <div className="mt-2.5 flex items-start gap-2">

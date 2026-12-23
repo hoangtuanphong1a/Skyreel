@@ -12,7 +12,7 @@ import { Logo } from '../ui/Logo'
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function LoginPage() {
-  useTheme('light')
+  useTheme('dark')
   const nav = useNavigate()
   const [params] = useSearchParams()
   const [email, setEmail] = useState('')

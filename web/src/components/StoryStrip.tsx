@@ -22,7 +22,7 @@ export function StoryStrip({ body, files, maxSeconds }: { body: ProjectBody; fil
           const url = s.kind === 'photo' ? urls[photo++] : undefined
           return (
             <div key={s.id} style={{ flexGrow: s.duration }} title={`${s.label}, ${s.duration}s`}
-              className={cx('relative flex min-w-0 basis-0 items-center gap-1 overflow-hidden px-2 text-[11px] font-medium', s.kind === 'map' ? 'bg-blue/90 text-white' : 'bg-mist text-navy')}>
+              className={cx('relative flex min-w-0 basis-0 items-center gap-1 overflow-hidden px-2 text-[11px] font-medium', s.kind === 'map' ? 'bg-blue/75 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.15)]' : 'bg-sky/12 text-sky shadow-[inset_0_0_0_1px_rgb(144_224_239/0.22)]')}>
               {url && <img src={url} alt="" className="absolute inset-0 h-full w-full object-cover" />}
               <span className={cx('relative flex min-w-0 items-center gap-1', url && 'rounded bg-navy/70 px-1 text-white')}>
                 {s.kind === 'map' ? <MapTrifold size={12} className="shrink-0" /> : <ImageSquare size={12} className="shrink-0" />}
@@ -32,7 +32,7 @@ export function StoryStrip({ body, files, maxSeconds }: { body: ProjectBody; fil
           )
         })}
         {body.landing && (
-          <span className="absolute inset-y-0 w-[2px] bg-navy" style={{ left: `${(body.landing.t / total) * 100}%` }} />
+          <span className="absolute inset-y-0 w-[2px] bg-cyan" style={{ left: `${(body.landing.t / total) * 100}%` }} />
         )}
       </div>
       <div className="relative mt-1 flex h-4 items-center justify-between text-[11px] text-fg-3">

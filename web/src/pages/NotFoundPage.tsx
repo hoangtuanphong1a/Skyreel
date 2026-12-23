@@ -4,7 +4,7 @@ import { useTheme } from '../app/useTheme'
 import { EmptyState } from '../ui/EmptyState'
 
 export function NotFoundPage() {
-  useTheme('light')
+  useTheme('dark')
   return (
     <div className="mx-auto flex min-h-[70dvh] max-w-xl items-center px-4">
       <EmptyState

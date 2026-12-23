@@ -34,9 +34,31 @@
   color-scheme: light;
 }
 
-/* App tối (trang chủ, dự án...) dùng chung giá trị với editor */
-[data-theme='editor'],
+/* App tối (trang chủ, dự án, mẫu...): nền pha navy, xếp lớp sáng dần, viền trong 1px thay border */
 [data-theme='dark'] {
+  --bg: #070b14;
+  --surface: #0e1424;
+  --surface-2: #151c30;
+  --surface-3: #1d263e;
+  --border: #1f2942;
+  --border-strong: #2c3856;
+  --text: #e9eef7;
+  --text-2: #a7b2c7;
+  --text-3: #7d89a3;
+  --accent: var(--c-cyan);
+  --accent-hover: #22c3e3;
+  --accent-text: #04121c;
+  --accent-soft: rgb(0 180 216 / 0.13);
+  --highlight: var(--c-mist);
+  --focus: var(--c-cyan);
+  --shadow: 0 18px 50px -20px rgb(0 0 0 / 0.7);
+  --chapter-sky: var(--c-navy);
+  --chapter-home: #3a3530;
+  color-scheme: dark;
+}
+
+/* Editor: tối trung tính theo bản mockup đã duyệt */
+[data-theme='editor'] {
   --bg: #0d0f14;
   --surface: #141821;
   --surface-2: #1b202b;

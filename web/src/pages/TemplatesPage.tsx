@@ -9,19 +9,19 @@ import { formatTimecode } from '../lib/format'
 import { Button } from '../ui/Button'
 import { Badge } from '../ui/Chip'
 
-export function TemplateCard({ t, onUse, compact }: { t: Template; onUse: () => void; compact?: boolean }) {
+export function TemplateCard({ t, onUse, compact, featured }: { t: Template; onUse: () => void; compact?: boolean; featured?: boolean }) {
   const info = useMemo(() => {
     const b = t.build(PREVIEW_CENTER)
     return { dur: projectDuration({ ...b, id: '', name: '', address: '', createdAt: 0, updatedAt: 0 }), maps: b.scenes.filter((s) => s.kind === 'map').length, photos: b.scenes.filter((s) => s.kind === 'photo').length }
   }, [t])
   return (
-    <article className="group flex flex-col overflow-hidden rounded-card border border-line bg-surface">
-      <div className={compact ? 'aspect-[16/10] overflow-hidden' : 'aspect-[4/3] overflow-hidden'}>
+    <article className="raised group flex h-full flex-col overflow-hidden rounded-card">
+      <div className={featured ? 'relative min-h-[220px] flex-1 overflow-hidden' : compact ? 'relative aspect-[16/7] overflow-hidden' : 'relative aspect-[4/3] overflow-hidden'}>
         {t.previewImage
-          ? <img src={t.previewImage} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
-          : <div className="contour-bg flex h-full w-full items-center justify-center bg-accent-soft text-accent"><Package size={40} weight="duotone" /></div>}
+          ? <img src={t.previewImage} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+          : <div className="contour-bg absolute inset-0 flex items-center justify-center bg-accent-soft text-accent"><Package size={40} weight="duotone" /></div>}
       </div>
-      <div className="flex flex-1 flex-col p-4">
+      <div className={featured ? 'flex flex-col p-5' : 'flex flex-1 flex-col p-4'}>
         <div className="flex flex-wrap gap-1.5">{t.tags.map((g) => <Badge key={g}>{g}</Badge>)}</div>
         <h3 className="mt-2.5 font-semibold leading-snug">{t.name}</h3>
         {!compact && <p className="mt-1 text-sm text-fg-2">{t.description}</p>}
