@@ -29,9 +29,14 @@ export async function storageUsedBytes(): Promise<number> {
   return all.reduce((s, a) => s + a.size, 0)
 }
 
-export async function addAsset(projectId: string, file: File, label: AssetLabel = 'khac'): Promise<Asset> {
+/** Kiểm tra loại và cỡ file (không cần dự án). Ném UploadError. */
+export function validateFile(file: File) {
   if (!ACCEPTED_TYPES.includes(file.type)) throw new UploadError('type', 'Chỉ nhận ảnh JPG, PNG hoặc WebP')
   if (file.size > MAX_FILE_BYTES) throw new UploadError('size', 'Ảnh lớn hơn 25 MB, hãy giảm dung lượng rồi thử lại')
+}
+
+export async function addAsset(projectId: string, file: File, label: AssetLabel = 'khac'): Promise<Asset> {
+  validateFile(file)
   const plan = await currentPlan()
   if ((await storageUsedBytes()) + file.size > plan.storageMb * 1024 * 1024) {
     throw new UploadError('quota', `Đã hết dung lượng gói ${plan.name} (${plan.storageMb >= 1000 ? plan.storageMb / 1000 + ' GB' : plan.storageMb + ' MB'})`)

@@ -72,3 +72,15 @@ export async function deleteProject(id: string) {
   await deleteAssetsOf(id)
   await del(id, stores.projects)
 }
+
+/** Gán ảnh vào các cảnh ảnh còn trống theo thứ tự. Ảnh thừa thì thêm cảnh mới ở cuối. */
+export function fillPhotoSlots(p: Project, assetIds: string[]): Project {
+  const queue = [...assetIds]
+  const scenes = p.scenes.map((s) => (s.kind === 'photo' && !s.assetId && queue.length ? { ...s, assetId: queue.shift()! } : s))
+  let t = scenes.reduce((m, s) => Math.max(m, s.start + s.duration), 0)
+  for (const id of queue) {
+    scenes.push({ id: 'sc_' + id, kind: 'photo', start: t, duration: 2.5, assetId: id, motion: 'pushIn', speed: 1, label: 'Ảnh dự án' })
+    t += 2.5
+  }
+  return { ...p, scenes, coverAssetId: p.coverAssetId ?? assetIds[0] }
+}

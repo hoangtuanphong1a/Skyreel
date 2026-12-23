@@ -1,14 +1,16 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { createBrowserRouter, RouterProvider } from 'react-router'
 import './styles/global.css'
-import { Logo } from './ui/Logo'
+import { routes } from './app/router'
 import { Toaster } from './ui/Toast'
 
 document.documentElement.dataset.theme = 'light'
+const router = createBrowserRouter(routes)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <div className="p-8"><Logo /></div>
+    <RouterProvider router={router} />
     <Toaster />
   </StrictMode>,
 )
