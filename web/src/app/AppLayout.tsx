@@ -1,4 +1,5 @@
 import { CaretDown, List, Plus, SignOut, UserCircle, X } from '@phosphor-icons/react'
+import { motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { listProjects } from '../api/projects'
@@ -83,35 +84,41 @@ export function AppLayout() {
   useEffect(() => setMenu(false), [loc.pathname])
 
   const linkCls = ({ isActive }: { isActive: boolean }) =>
-    cx('rounded-ctl px-3 py-2 text-sm font-medium transition-colors', isActive ? 'bg-surface-2 text-fg' : 'text-fg-2 hover:text-fg')
+    cx('rounded-full px-3 py-2 text-sm font-medium transition-colors', isActive ? 'bg-surface-2 text-fg' : 'text-fg-2 hover:text-fg')
+  const isActive = (n: (typeof NAV)[number]) => (n.end ? loc.pathname === n.to : loc.pathname.startsWith(n.to))
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-bg">
-      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-4 md:px-6">
-          <Link to="/" aria-label="SkyReel, về trang chủ"><Logo /></Link>
+      <header className="sticky top-0 z-30 px-3 pt-3 md:px-6">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 rounded-full border border-line bg-surface/85 pl-4 pr-2 shadow-[0_8px_30px_-12px_rgb(3_4_94/0.18)] backdrop-blur-md">
+          <Link to="/" aria-label="SkyReel, về trang chủ" className="shrink-0"><Logo size={26} /></Link>
           {user && (
-            <nav aria-label="Chính" className="hidden items-center gap-1 md:flex">
-              {NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.end} className={linkCls}>{n.label}</NavLink>)}
+            <nav aria-label="Chính" className="mx-auto hidden items-center rounded-full bg-surface-2/70 p-1 md:flex">
+              {NAV.map((n) => (
+                <NavLink key={n.to} to={n.to} end={n.end} className={cx('relative rounded-full px-4 py-1.5 text-sm font-medium transition-colors', isActive(n) ? 'text-fg' : 'text-fg-2 hover:text-fg')}>
+                  {isActive(n) && <motion.span layoutId="nav-pill" transition={{ type: 'spring', stiffness: 380, damping: 32 }} className="absolute inset-0 -z-0 rounded-full bg-surface shadow-sm ring-1 ring-line" />}
+                  <span className="relative">{n.label}</span>
+                </NavLink>
+              ))}
             </nav>
           )}
-          <div className="ml-auto flex items-center gap-2">
+          <div className={cx('flex items-center gap-1.5', !user && 'ml-auto', 'max-md:ml-auto')}>
             <NavLink to="/bang-gia" className={(a) => cx(linkCls(a), 'hidden sm:inline-flex')}>Bảng giá</NavLink>
             {user ? (
               <>
-                <Button size="md" onClick={() => nav('/?moi=1')} className="hidden sm:inline-flex"><Plus size={16} weight="bold" /> Dự án mới</Button>
+                <Button size="md" onClick={() => nav('/?moi=1')} className="hidden rounded-full sm:inline-flex"><Plus size={16} weight="bold" /> Dự án mới</Button>
                 <AccountMenu />
-                <Button variant="subtle" icon className="md:hidden" aria-label={menu ? 'Đóng menu' : 'Mở menu'} onClick={() => setMenu((m) => !m)}>
+                <Button variant="subtle" icon className="rounded-full md:hidden" aria-label={menu ? 'Đóng menu' : 'Mở menu'} onClick={() => setMenu((m) => !m)}>
                   {menu ? <X size={20} /> : <List size={20} />}
                 </Button>
               </>
             ) : (
-              <Button onClick={() => nav('/dang-nhap')}>Đăng nhập</Button>
+              <Button className="rounded-full" onClick={() => nav('/dang-nhap')}>Đăng nhập</Button>
             )}
           </div>
         </div>
         {menu && user && (
-          <nav aria-label="Chính (thu gọn)" className="flex flex-col gap-1 border-t border-line px-4 py-3 md:hidden">
+          <nav aria-label="Chính (thu gọn)" className="mx-auto mt-2 flex max-w-6xl flex-col gap-1 rounded-xl border border-line bg-surface p-3 shadow-pop md:hidden">
             {NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.end} className={linkCls}>{n.label}</NavLink>)}
             <NavLink to="/bang-gia" className={linkCls}>Bảng giá</NavLink>
             <Button className="mt-2" onClick={() => nav('/?moi=1')}><Plus size={16} weight="bold" /> Dự án mới</Button>
