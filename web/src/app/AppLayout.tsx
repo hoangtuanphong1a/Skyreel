@@ -90,7 +90,7 @@ export function AppLayout() {
   return (
     <div className="flex min-h-[100dvh] flex-col bg-bg">
       <header className="sticky top-0 z-30 px-3 pt-3 md:px-6">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 rounded-full border border-line bg-surface/85 pl-4 pr-2 shadow-[0_8px_30px_-12px_rgb(3_4_94/0.18)] backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 rounded-full border border-white/10 bg-surface/50 pl-4 pr-2 shadow-[0_8px_30px_-12px_rgb(3_4_94/0.18)] backdrop-blur-md">
           <Link to="/" aria-label="SkyReel, về trang chủ" className="shrink-0"><Logo size={26} /></Link>
           {user && (
             <nav aria-label="Chính" className="mx-auto hidden items-center rounded-full bg-surface-2/70 p-1 md:flex">

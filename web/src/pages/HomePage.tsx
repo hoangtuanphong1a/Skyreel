@@ -80,7 +80,6 @@ export function HomePage() {
   const canStart = needsPlace ? !!place : !!(text.trim() || files.length)
   const pickCategory = (c: VideoCategory) => { setCategory(c); setTpl('auto') }
   const [dragging, setDragging] = useState(false)
-  const heroBg = useMemo(() => esriSnapshot((place ?? DEMO_PLACE).center, 0.08, 1800, 700), [place])
   const body = useMemo(() => getTemplate(chosenTpl)?.build((place ?? DEMO_PLACE).center) ?? null, [chosenTpl, place])
 
   const fillExample = () => {
@@ -133,18 +132,18 @@ export function HomePage() {
     <MotionConfig reducedMotion="user">
     <div className="px-4 pb-24 md:px-6">
       <section className="relative isolate -mx-4 px-4 pb-6 pt-14 md:-mx-6 md:px-6 md:pt-20">
-        <div aria-hidden className="absolute inset-x-0 -top-24 -z-10 h-[680px] overflow-hidden">
-          <img src={heroBg} alt="" className="hero-drift sat-duotone h-full w-full object-cover opacity-45" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgb(0_119_182/0.3),transparent_65%)]" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_75%_65%_at_50%_40%,transparent,var(--bg)_88%)]" />
-          <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-b from-transparent to-bg" />
+        <div aria-hidden className="absolute inset-x-0 -top-24 -z-10 h-[640px] overflow-hidden">
+          <HeroVideo />
+          {/* chỉ tối ở mép trên (header) và giữa sau chữ, đáy tan vào nền */}
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgb(7_11_20/0.7)_0%,rgb(7_11_20/0.2)_28%,rgb(7_11_20/0.15)_55%,rgb(7_11_20/0.6)_80%,var(--bg)_100%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_45%_30%_at_50%_42%,rgb(7_11_20/0.5),transparent_75%)]" />
         </div>
 
         <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}>
-          <h1 className="text-center text-[34px] font-bold leading-[1.1] tracking-tight md:text-[52px]">
-            Kể vài dòng, <span className="text-fg-2">nhận một video dựng sẵn</span>
+          <h1 className="text-center text-[34px] font-bold leading-[1.1] tracking-tight [text-shadow:0_2px_24px_rgb(7_11_20/0.7)] md:text-[52px]">
+            Nhìn từ trên cao, <span className="text-sky">kể đến từng chi tiết</span>
           </h1>
-          <p className="mx-auto mt-4 max-w-[46ch] text-center text-[15px] leading-relaxed text-fg/80 [text-shadow:0_1px_12px_rgb(7_11_20/0.8)]">Bản đồ bay, ảnh thật và thẻ số liệu ghép thành video, bạn chỉnh tiếp trong editor.</p>
+          <p className="mx-auto mt-4 max-w-[46ch] text-center text-[15px] leading-relaxed text-fg/90 [text-shadow:0_1px_14px_rgb(7_11_20/0.9)]">Căn hộ, món đồ hay quán quen đều thành video dọc có cảnh bay, ảnh thật và con số nổi bật, sẵn đăng TikTok, Reels.</p>
         </motion.div>
 
         <motion.div
@@ -270,7 +269,7 @@ export function HomePage() {
         <p className="mt-1.5 max-w-[60ch] text-sm text-fg-2">Bấm một ô để điền sẵn câu mẫu, sửa lại theo dự án của bạn.</p>
         <div className="mt-6 grid gap-3 md:h-[420px] md:grid-cols-[1.35fr_1fr] md:grid-rows-2">
           <ShowTile className="md:row-span-2" image={esriSnapshot(DEMO_PLACE.center, 0.03, 900, 900)} icon={<Buildings size={18} />} title="Bất động sản"
-            text="Hạ từ trên cao xuống khu đất, khoanh ranh giới, gắn khoảng cách và giá rồi vào phối cảnh." onClick={() => tryCategory('bds')}
+            text="Hạ từ trên cao xuống khu đất, khoanh ranh giới, gắn khoảng cách và giá rồi vào phối cảnh. Video mẫu dựng bằng AI." onClick={() => tryCategory('bds')}
             sample={<SampleVideo src="/media/mau-bds.mp4" poster="/media/mau-bds.jpg" label="Video mẫu bất động sản" />} />
           <ShowTile pattern icon={<Package size={18} />} title="Review sản phẩm"
             text="Mở đầu gây chú ý, cận cảnh từng điểm nổi bật, chốt bằng giá." onClick={() => tryCategory('review')} />
@@ -337,7 +336,7 @@ function ShowTile({ image, pattern, icon, title, text, onClick, className, sampl
   )
 }
 
-/** Video mẫu dọc 9:16 trong khung điện thoại (video Kling của SkyReel, giữ nguyên nhãn AI). */
+/** Video mẫu dọc 9:16 trong khung điện thoại (video Kling của SkyReel, đã cắt bỏ logo; mô tả ô ghi rõ dựng bằng AI). */
 function SampleVideo({ src, poster, label }: { src: string; poster: string; label: string }) {
   const reduce = useReducedMotion()
   return (
@@ -347,4 +346,12 @@ function SampleVideo({ src, poster, label }: { src: string; poster: string; labe
         : <video src={src} poster={poster} aria-label={label} className="h-full w-full object-cover" autoPlay muted loop playsInline preload="metadata" />}
     </div>
   )
+}
+
+/** Nền video đầu trang (video Kling của SkyReel, cắt 16:9 bỏ logo, nén). Giảm chuyển động: ảnh tĩnh. */
+function HeroVideo() {
+  const reduce = useReducedMotion()
+  const cls = 'h-full w-full object-cover'
+  if (reduce) return <img src="/media/hero-bg.jpg" alt="" className={cls} />
+  return <video className={cls} src="/media/hero-bg.mp4" poster="/media/hero-bg.jpg" autoPlay muted loop playsInline preload="auto" />
 }
