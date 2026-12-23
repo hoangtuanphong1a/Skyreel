@@ -64,7 +64,7 @@ Thanh điều hướng chung (trừ editor và đăng nhập): logo SkyReel, Tra
 | Trang | Đường dẫn | Nội dung |
 |---|---|---|
 | Đăng nhập / đăng ký | `/dang-nhap` | Email + mật khẩu, nút Google (chỉ giao diện). Đăng nhập tạm: nhập gì cũng vào, lưu người dùng mẫu trong trình duyệt |
-| Trang chủ | `/` | Khối "Tạo video mới": tìm địa chỉ dự án, tải ảnh đối tác, chọn kiểu video, nút tạo (mở editor với bản nháp dựng từ mẫu). Bên dưới: dự án gần đây, mẫu gợi ý |
+| Trang chủ | `/` | Bàn dựng (sửa 2026-12-23 theo góp ý user: bớt giống Maptake): trái là form mô tả dự án có con số, vị trí, kiểu video, ảnh dự án, nút Bắt đầu; phải là khung video xem thử đổi tỉ lệ theo định dạng, nền vệ tinh thật, thẻ số liệu đọc từ mô tả, dải kịch bản cảnh theo mẫu. Bên dưới: dự án gần đây, mẫu gợi ý |
 | Dự án | `/du-an` | Lưới thẻ dự án (ảnh bìa, tên, độ dài, ngày sửa, trạng thái Nháp/Đã xuất), tìm, lọc, đổi tên, nhân bản, xoá (có xác nhận) |
 | Mẫu | `/mau` | Các kiểu video BĐS (mục 7). Xem trước dạng ảnh động/ảnh tĩnh, nút "Dùng mẫu này" tạo dự án mới |
 | Tệp | `/tep` | Kho ảnh đã tải lên của mọi dự án và (sau này) video đã xuất; xem dung lượng đã dùng / hạn mức |
@@ -85,7 +85,7 @@ Bố cục theo bản vẽ đã duyệt: `.superpowers/brainstorm/1031-179799306
   - *Bản đồ*: ô tìm địa điểm; danh sách điểm (dự án, tuyến đường, tiện ích) có khoảng cách/thời gian; thêm/bớt vào video.
   - *Ảnh dự án*: tải ảnh (kéo thả hoặc chọn file), gắn nhãn (phối cảnh, mặt bằng, căn mẫu, tiện ích), ảnh đã dùng có viền nhấn, kéo ảnh vào timeline tạo clip.
   - Tab phụ: Kiểu thẻ (thư viện kiểu thẻ số liệu), Âm thanh (nhạc mẫu, giọng đọc: chỉ chọn, chưa phát thật).
-- **Giữa: Xem trước** 9:16 (đổi được 16:9). MapLibre thật cho cảnh bản đồ; ảnh cho cảnh ảnh; lớp phủ (khu đất, tuyến, thẻ, chữ) vẽ đúng vị trí. Nút HUD bay, Vùng an toàn. Thanh điều khiển: timecode, phát/dừng, lùi/tiến 1 khung, về đầu/cuối, âm lượng, toàn màn hình. Kéo/sửa thẻ trực tiếp trên khung.
+- **Giữa: Xem trước** theo khung hình dự án: 9:16, 4:5, 1:1 hoặc 16:9. MapLibre thật cho cảnh bản đồ; ảnh cho cảnh ảnh; lớp phủ (khu đất, tuyến, thẻ, chữ) vẽ đúng vị trí. Nút HUD bay, Vùng an toàn. Thanh điều khiển: timecode, phát/dừng, lùi/tiến 1 khung, về đầu/cuối, âm lượng, toàn màn hình. Kéo/sửa thẻ trực tiếp trên khung.
 - **Phải: Thuộc tính** đổi theo thứ đang chọn:
   - Cảnh bản đồ: độ cao, nghiêng, hướng nhìn, tâm nhìn (có keyframe), đường độ cao cả chương, kiểu chuyển động (Đều, Êm vào ra, Lao nhanh).
   - Điểm hạ cánh: 4 kiểu chuyển vào nhà (Lao xuyên mây, Zoom vào ảnh, Cắt thẳng, Lật cảnh).
@@ -159,7 +159,7 @@ Mỗi mẫu là một cấu trúc dự án dựng sẵn (cảnh, lớp, thẻ gi
 ## 11. Dữ liệu (mô hình trong `src/api/`)
 
 - `User`: id, tên, email, gói, hạn mức đã dùng, thương hiệu.
-- `Project`: id, tên, địa chỉ, toạ độ dự án, khung hình (9:16 | 16:9), độ dài, thời điểm hạ cánh, ảnh bìa, trạng thái, ngày tạo/sửa.
+- `Project`: id, tên, địa chỉ, toạ độ dự án, khung hình (9:16 | 4:5 | 1:1 | 16:9), độ dài, thời điểm hạ cánh, ảnh bìa, trạng thái, ngày tạo/sửa.
 - `Scene` (track V1): id, loại `map` | `photo`, bắt đầu, độ dài; `map` có danh sách keyframe camera {t, lng, lat, độ cao, nghiêng, hướng} và kiểu nội suy; `photo` có assetId, kiểu chuyển động, tốc độ.
 - `Overlay` (V2): khu đất (GeoJSON polygon), tuyến đường (GeoJSON line), ghim; màu, thời gian.
 - `TextItem` (T1): kiểu (tiêu đề, thẻ số liệu, thẻ giá, kêu gọi), nội dung, điểm gắn (toạ độ hoặc vị trí màn hình), màu, vào/ra, hiệu ứng.
