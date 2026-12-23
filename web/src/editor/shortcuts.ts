@@ -9,6 +9,7 @@ export interface ShortcutApi {
   zoomOut(): void
   keyframe(): void
   step(dir: -1 | 1): void
+  jump?(to: 'start' | 'end'): void
 }
 
 const typing = (el: EventTarget | null) => {
@@ -32,6 +33,8 @@ export function handleKey(e: KeyboardEvent, api: ShortcutApi): boolean {
   if (e.key === 'Delete' || e.key === 'Backspace') { api.removeSelected(); return true }
   if (e.key === '+' || e.key === '=') { api.zoomIn(); return true }
   if (e.key === '-') { api.zoomOut(); return true }
+  if (e.key === 'Home' && api.jump) { api.jump('start'); return true }
+  if (e.key === 'End' && api.jump) { api.jump('end'); return true }
   if (e.key === 'ArrowLeft') { api.step(-1); return true }
   if (e.key === 'ArrowRight') { api.step(1); return true }
   return false

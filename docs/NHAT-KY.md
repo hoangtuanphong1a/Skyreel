@@ -2,6 +2,22 @@
 
 Mỗi ngày một mục, mới nhất ở trên. Mỗi mục: đã thử gì, kết quả (đã chạy thật hay chỉ là giả định), bài học, sửa skill chỗ nào.
 
+## 2026-12-23 (tiếp): web app xong đợt editor (Task 9 đến 14)
+
+**Đã làm:** editor trong `web/` theo kế hoạch [2026-12-23-web-app.md](superpowers/plans/2026-12-23-web-app.md): khung editor và bố cục co giãn (Task 9), timeline 5 track với chương và cờ hạ cánh (10), xem trước MapLibre + HUD bay + thẻ (11), cột Nguồn: bản đồ, ảnh, kiểu thẻ, âm thanh, tô khu đất bằng terra-draw (12), bảng Thuộc tính theo ngữ cảnh (13), tài liệu (14). Mọi chữ có tiếng Việt và tiếng Anh.
+
+**Đã chạy thật:**
+- `npm test` 27 file / 138 test pass, `npm run build` không lỗi.
+- Trên trình duyệt (1536x695 và 1920x1080): tìm "sân bay Long Thành" ra kết quả thật từ Nominatim; đo đường qua OSRM ra 22 phút, tuyến vẽ trên bản đồ; tô khu đất 4 góc, Enter lưu thành clip V2; bảng Thuộc tính cho thẻ chữ, cảnh bản đồ, hạ cánh, clip ảnh, khu đất, nhạc; phát video theo thời gian thật; hiệu ứng mây lúc hạ cánh.
+
+**Chưa kiểm:** kéo ảnh thật từ thư viện vào track V1 (chỉ có test logic); tiện ích quanh vị trí demo 2 km trả 0 kết quả, chưa thử chỗ khác; tắt mạng thật để xem báo lỗi; nghe thử âm thanh (chưa có file nhạc); xuất video (chỉ báo đang hoàn thiện).
+
+**Bài học:**
+- Lần chạy test đầu tiên sau khi thêm thư viện mới hay lỗi "Invalid Chai property" hàng loạt; chạy lại thì pass. Chưa rõ nguyên nhân, nghi do Vite tối ưu lại deps.
+- MapLibre trong Vite dev phải chỉ rõ worker (`setWorkerUrl`), và không gắn class định vị thẳng lên div của map vì CSS `.maplibregl-map` đè `position`.
+
+**Tiếp theo (user, 2026-12-23):** hoàn thành web rồi dành thời gian còn lại làm video.
+
 ## 2026-12-23 — Ngày 2: gom 6 mẫu motionsites
 
 **Đã làm:** gom 6 mẫu BĐS của motionsites vào `research/`, tổng hợp ở [research/TONG-HOP.md](../research/TONG-HOP.md).

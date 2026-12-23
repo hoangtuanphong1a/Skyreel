@@ -52,7 +52,7 @@
   --focus: var(--c-cyan);
   --shadow: 0 18px 50px -20px rgb(0 0 0 / 0.7);
   --chapter-sky: var(--c-navy);
-  --chapter-home: #3a3530;
+  --chapter-home: #2c3856;
   color-scheme: dark;
 }
 
@@ -75,6 +75,9 @@
   --focus: var(--c-cyan);
   --shadow: 0 10px 30px rgb(0 0 0 / 0.45);
   --chapter-sky: var(--c-navy);
-  --chapter-home: #3a3530;
+  --chapter-home: #2c3856;
+  /* editor gọn hơn: panel 8px, nút 6px (spec mục 9) */
+  --radius-card: 8px;
+  --radius-ctl: 6px;
   color-scheme: dark;
 }

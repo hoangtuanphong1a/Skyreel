@@ -1,4 +1,5 @@
-import type { Overlay, Project, Scene, TextItem } from '../../api/types'
+import type { CameraKey, MapScene, Overlay, Project, Scene, TextItem } from '../../api/types'
+import { cameraAt } from '../camera'
 import { sceneAt } from '../timeline'
 
 export interface Frame {
@@ -39,4 +40,49 @@ export function photoTransform(motion: string, k: number, speed = 1): string {
     case 'flyThrough': return `scale(${1 + amt * 2 * e * e}) translateY(${-2 * e}%)`
     default: return `scale(${1 + amt * e})`
   }
+}
+
+export interface LandingVisual {
+  /** transform CSS cho cả sân khấu (bản đồ hoặc ảnh) */
+  transform: string
+  /** độ đục lớp phủ 0..1 */
+  veil: number
+  veilKind: 'cloud' | 'dark' | null
+}
+
+/** Hiệu ứng chuyển vào nhà theo tiến độ 0..1 (spec 13.2). Nửa đầu là bản đồ, nửa sau là ảnh. */
+export function landingVisual(style: string, p: number | null): LandingVisual {
+  const none: LandingVisual = { transform: 'none', veil: 0, veilKind: null }
+  if (p === null) return none
+  const k = Math.min(1, Math.max(0, p))
+  const bell = Math.sin(Math.PI * k)
+  switch (style) {
+    case 'clouds':
+      return { transform: k < 0.5 ? `scale(${1 + k * 0.4})` : `scale(${1.2 - (k - 0.5) * 0.4})`, veil: bell, veilKind: 'cloud' }
+    case 'zoomPhoto':
+      return { transform: k < 0.5 ? `scale(${1 + k * 3})` : `scale(${1.15 - (k - 0.5) * 0.3})`, veil: bell * 0.85, veilKind: 'dark' }
+    case 'flip':
+      return { transform: `perspective(1200px) rotateY(${(k < 0.5 ? k : k - 1) * 180}deg)`, veil: 0, veilKind: null }
+    default:
+      return none
+  }
+}
+
+/** Hiệu ứng vào/ra của thẻ theo thời điểm, không phụ thuộc rAF nên tua tới đâu cũng đúng. */
+export function cardMotion(enter: 'pop' | 'slide' | 'fade', t: number, item: { start: number; duration: number }): { opacity: number; transform: string } {
+  const kin = Math.min(1, Math.max(0, (t - item.start) / 0.45))
+  const kout = Math.min(1, Math.max(0, (item.start + item.duration - t) / 0.25))
+  const e = 1 - (1 - kin) ** 3
+  const opacity = Math.min(e, kout)
+  if (enter === 'pop') return { opacity, transform: `scale(${0.8 + 0.2 * e})` }
+  if (enter === 'slide') return { opacity, transform: `translateY(${(1 - e) * 40}%)` }
+  return { opacity, transform: 'none' }
+}
+
+/** Camera đang thấy tại t: camera kéo tay (nếu có) hoặc nội suy từ keyframe. */
+export function cameraNow(p: Project, t: number, live: CameraKey | null): { scene: MapScene; cam: CameraKey } | null {
+  const scene = sceneAt(p, t)
+  if (!scene || scene.kind !== 'map' || !scene.keys.length) return null
+  const local = Math.min(scene.duration, Math.max(0, t - scene.start))
+  return { scene, cam: live ? { ...live, t: local } : cameraAt(scene, local) }
 }

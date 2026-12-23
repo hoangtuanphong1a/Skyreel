@@ -8,6 +8,14 @@ Hệ thống biến **ảnh dự án** thành **video dọc có camera bay liề
 
 Skill được "train" từng ngày: mỗi lần làm thử, ghi lại cái gì chạy, cái gì hỏng vào [docs/NHAT-KY.md](docs/NHAT-KY.md), rồi sửa skill.
 
+## Web app
+
+[web/](web/) là web app làm video từ bản đồ, ảnh và thẻ số liệu: editor kiểu CapCut + Premiere với timeline 2 chương Trên cao / Vào nhà, xem trước bằng MapLibre, tô khu đất, đo đường, bảng thuộc tính. Hiện chạy trên trình duyệt, chưa có backend, chưa xuất file video. Cách chạy: [web/README.md](web/README.md).
+
+- Spec: [docs/superpowers/specs/2026-12-23-web-app-design.md](docs/superpowers/specs/2026-12-23-web-app-design.md)
+- Kế hoạch: [docs/superpowers/plans/2026-12-23-web-app.md](docs/superpowers/plans/2026-12-23-web-app.md)
+- Tình huống dùng: [web/docs/use-cases.md](web/docs/use-cases.md)
+
 ## Cấu trúc
 
 | Đường dẫn | Chứa gì |
@@ -17,6 +25,7 @@ Skill được "train" từng ngày: mỗi lần làm thử, ghi lại cái gì 
 | [research/](research/) | Mổ xẻ mẫu của người khác. Chỉ để học, **không dùng lại asset** |
 | [research/TONG-HOP.md](research/TONG-HOP.md) | **Bảng tổng hợp 7 mẫu motionsites** + 5 kiểu video BĐS có sẵn khuôn |
 | [research/halden-peaks/PHAN-TICH.md](research/halden-peaks/PHAN-TICH.md) | Phân tích mẫu motionsites "Alpine Tower Ride" |
+| [web/](web/) | Web app (Vite + React) |
 | [AGENTS.md](AGENTS.md) | Hướng dẫn cho Codex / Gemini / agent khác đọc skill |
 
 ## Đã chốt
