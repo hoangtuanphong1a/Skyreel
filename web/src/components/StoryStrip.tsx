@@ -36,7 +36,7 @@ export function StoryStrip({ body, files, maxSeconds }: { body: ProjectBody; fil
         )}
       </div>
       <div className="relative mt-1 flex h-4 items-center justify-between text-[11px] text-fg-3">
-        <span>Bay trên cao</span>
+        <span>{body.scenes.some((x) => x.kind === 'map') ? 'Bay trên cao' : `${body.scenes.length} cảnh ảnh`}</span>
         {body.landing && (
           <span className="absolute flex -translate-x-1/2 items-center gap-1 whitespace-nowrap font-medium text-fg-2" style={{ left: `${(body.landing.t / total) * 100}%` }}>
             <AirplaneLanding size={12} /> hạ cánh

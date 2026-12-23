@@ -62,3 +62,10 @@ body {
 }
 .hero-drift { animation: hero-drift 40s ease-in-out infinite alternate; will-change: transform; }
 @media (prefers-reduced-motion: reduce) { .hero-drift { animation: none; } }
+
+/* khung soạn trang chủ: viền mảnh, focus thì cả khung đổi sang viền gradient, ô nhập bên trong không viền riêng */
+.composer { border: 1px solid transparent; background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(var(--border-strong), var(--border-strong)) border-box; transition: box-shadow .25s; }
+.composer:focus-within, .composer.is-drag {
+  background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(120deg, var(--c-navy), var(--c-blue) 35%, var(--c-cyan) 70%, var(--c-mist)) border-box;
+}
+.composer :is(input, textarea):focus-visible { outline: none; }

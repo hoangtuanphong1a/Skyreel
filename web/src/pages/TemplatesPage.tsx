@@ -1,4 +1,4 @@
-import { ArrowRight } from '@phosphor-icons/react'
+import { ArrowRight, Package } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
 import { listTemplates } from '../api/templates'
 import type { Template } from '../api/types'
@@ -17,7 +17,9 @@ export function TemplateCard({ t, onUse, compact }: { t: Template; onUse: () => 
   return (
     <article className="group flex flex-col overflow-hidden rounded-card border border-line bg-surface">
       <div className={compact ? 'aspect-[16/10] overflow-hidden' : 'aspect-[4/3] overflow-hidden'}>
-        <img src={t.previewImage} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+        {t.previewImage
+          ? <img src={t.previewImage} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+          : <div className="contour-bg flex h-full w-full items-center justify-center bg-accent-soft text-accent"><Package size={40} weight="duotone" /></div>}
       </div>
       <div className="flex flex-1 flex-col p-4">
         <div className="flex flex-wrap gap-1.5">{t.tags.map((g) => <Badge key={g}>{g}</Badge>)}</div>
@@ -36,7 +38,7 @@ export function TemplatesPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 md:px-6">
       <h1 className="text-2xl font-bold tracking-tight">Mẫu video</h1>
-      <p className="mt-1 max-w-2xl text-sm text-fg-2">Mỗi mẫu dựng sẵn cảnh bay, khu đất và thẻ số liệu. Chọn mẫu, nhập địa chỉ, rồi thay ảnh và số liệu của dự án.</p>
+      <p className="mt-1 max-w-2xl text-sm text-fg-2">Mẫu cho bất động sản, review sản phẩm và review địa điểm. Chọn mẫu rồi thay ảnh, số liệu của bạn trong editor.</p>
       <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {list.map((t) => <TemplateCard key={t.id} t={t} onUse={() => setUsing(t)} />)}
       </div>

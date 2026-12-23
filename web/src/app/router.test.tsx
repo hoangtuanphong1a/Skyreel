@@ -18,7 +18,7 @@ it('đăng nhập xong về trang chủ', async () => {
   go('/dang-nhap')
   await userEvent.type(await screen.findByLabelText('Email'), 'nhanvien@congty.vn')
   await userEvent.click(screen.getByRole('button', { name: /Đăng nhập/ }))
-  expect(await screen.findByRole('heading', { name: 'Dự án của bạn, nhìn từ trên cao' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Kể vài dòng, nhận một video dựng sẵn' })).toBeInTheDocument()
 })
 
 it('email sai định dạng báo lỗi tại chỗ', async () => {

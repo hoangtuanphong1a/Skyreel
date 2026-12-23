@@ -15,7 +15,7 @@ it('mô tả + vị trí → dựng bản nháp có số liệu rồi mở edito
   render(<RouterProvider router={router} />)
   const btn = screen.getByRole('button', { name: /Bắt đầu/ })
   expect(btn).toBeDisabled()
-  await userEvent.type(screen.getByLabelText('Mô tả dự án'), 'Căn hộ 5 phút ra cao tốc, từ 2,8 tỷ')
+  await userEvent.type(screen.getByLabelText('Mô tả video'), 'Căn hộ 5 phút ra cao tốc, từ 2,8 tỷ')
   expect(screen.getAllByText('5 PHÚT').length).toBeGreaterThan(0)
   await userEvent.type(screen.getByRole('combobox', { name: 'Vị trí dự án' }), 'long thanh')
   await userEvent.click(await screen.findByRole('option', { name: /Long Thành/ }, { timeout: 2000 }))
@@ -32,7 +32,22 @@ it('mô tả + vị trí → dựng bản nháp có số liệu rồi mở edito
 
 it('Tab điền ví dụ và vị trí demo', async () => {
   render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <HomePage /> }], { initialEntries: ['/'] })} />)
-  fireEvent.keyDown(screen.getByLabelText('Mô tả dự án'), { key: 'Tab' })
-  expect((screen.getByLabelText('Mô tả dự án') as HTMLTextAreaElement).value).toContain('Long Thành')
+  fireEvent.keyDown(screen.getByLabelText('Mô tả video'), { key: 'Tab' })
+  expect((screen.getByLabelText('Mô tả video') as HTMLTextAreaElement).value).toContain('Long Thành')
   expect(screen.getByRole('button', { name: /Bắt đầu/ })).toBeEnabled()
+})
+
+it('review sản phẩm: không cần vị trí, tên lấy trước dấu hai chấm', async () => {
+  const router = createMemoryRouter([{ path: '/', element: <HomePage /> }, { path: '/du-an/:id/sua', element: <p>EDITOR</p> }], { initialEntries: ['/'] })
+  render(<RouterProvider router={router} />)
+  await userEvent.click(screen.getByRole('radio', { name: /Review sản phẩm/ }))
+  expect(screen.queryByRole('combobox', { name: /Vị trí/ })).toBeNull()
+  await userEvent.type(screen.getByLabelText('Mô tả video'), 'Tai nghe Sora X2: pin 30 giờ, giá 1,9 triệu')
+  await userEvent.click(screen.getByRole('button', { name: /Bắt đầu/ }))
+  expect(await screen.findByText('EDITOR')).toBeInTheDocument()
+  const p = await getProject(router.state.location.pathname.split('/')[2])
+  expect(p.name).toBe('Tai nghe Sora X2')
+  expect(p.templateId).toBe('review-san-pham')
+  expect(p.landing).toBeNull()
+  expect(p.texts.map((x) => x.text)).toEqual(expect.arrayContaining(['30 GIỜ', '1,9 triệu']))
 })

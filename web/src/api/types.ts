@@ -134,8 +134,12 @@ export interface User {
   brand: { company: string; color: string; logoAssetId?: string }
 }
 
+/** Loại video: bất động sản, review sản phẩm, review địa điểm. Làm trước 2 hướng BĐS và review. */
+export type VideoCategory = 'bds' | 'review' | 'place'
+
 export interface Template {
   id: string
+  category: VideoCategory
   name: string
   description: string
   previewImage: string

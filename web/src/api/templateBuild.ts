@@ -1,7 +1,7 @@
 import type { Feature, Geometry, Position } from 'geojson'
 import { uid } from './db'
 import type {
-  AudioItem, Aspect, CameraKey, Easing, Landing, LandingStyle, LngLat, MapScene, Overlay, PhotoScene, ProjectBody, Scene, TextAnchor, TextItem,
+  AudioItem, Aspect, VideoCategory, CameraKey, Easing, Landing, LandingStyle, LngLat, MapScene, Overlay, PhotoScene, ProjectBody, Scene, TextAnchor, TextItem,
 } from './types'
 
 /** Toạ độ trong mẫu lưu dạng độ lệch [dLng, dLat] so với tâm dự án. */
@@ -17,6 +17,8 @@ export type RelAudio = Omit<AudioItem, 'id'>
 
 export interface TemplateDef {
   id: string
+  /** mặc định 'bds' */
+  category?: VideoCategory
   name: string
   description: string
   previewImage: string

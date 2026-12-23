@@ -1,11 +1,11 @@
-import { ArrowRight, CaretRight, Check, ImageSquare, Paperclip, Sparkle, X } from '@phosphor-icons/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRight, Buildings, CaretRight, Check, ImageSquare, Package, Paperclip, Sparkle, Storefront, X } from '@phosphor-icons/react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { addAsset } from '../api/assets'
 import type { PlaceResult } from '../api/geo'
 import { createProject, fillPhotoSlots, listProjects, saveProject } from '../api/projects'
 import { getTemplate, listTemplates } from '../api/templates'
-import { LimitError, UploadError, type Aspect, type Project, type Template } from '../api/types'
+import { LimitError, UploadError, type Aspect, type Project, type Template, type VideoCategory } from '../api/types'
 import { useUser } from '../app/session'
 import { AddressSearch, DEMO_PLACE } from '../components/AddressSearch'
 import { CreateProjectDialog, LimitNotice } from '../components/CreateProjectDialog'
@@ -22,11 +22,31 @@ import { Dropdown } from '../ui/Dropdown'
 import { Skeleton } from '../ui/Skeleton'
 import { TemplateCard } from './TemplatesPage'
 
-const EXAMPLES = [
-  'Căn hộ ở Long Thành, Đồng Nai: 5 phút ra cao tốc, 12 phút tới sân bay, 1.200 căn, từ 2,8 tỷ',
-  'Đất nền tại Nhơn Trạch: 120 m2 mỗi nền, 3 km tới cầu Cát Lái, từ 1,6 tỷ',
-  'Tiến độ tháng 12: block A cất nóc 25 tầng, block B lên tầng 18',
-  'Mặt bằng tầng điển hình ở Thủ Đức: 18 căn mỗi tầng, 2 thang máy, 8 phút tới metro',
+const CATEGORIES: { id: VideoCategory; label: string; icon: ReactNode; examples: string[] }[] = [
+  {
+    id: 'bds', label: 'Bất động sản', icon: <Buildings size={15} />,
+    examples: [
+      'Căn hộ ở Long Thành, Đồng Nai: 5 phút ra cao tốc, 12 phút tới sân bay, 1.200 căn, từ 2,8 tỷ',
+      'Đất nền tại Nhơn Trạch: 120 m2 mỗi nền, 3 km tới cầu Cát Lái, từ 1,6 tỷ',
+      'Tiến độ tháng 12: block A cất nóc 25 tầng, block B lên tầng 18',
+    ],
+  },
+  {
+    id: 'review', label: 'Review sản phẩm', icon: <Package size={15} />,
+    examples: [
+      'Tai nghe Sora X2: pin 30 giờ, chống ồn 40%, sạc nhanh 10 phút, giá 1,9 triệu',
+      'Nồi chiên không dầu Kova: dung tích 6 lít, 8 chế độ nấu, giá 2,4 triệu',
+      'Điện thoại Nova 12: pin 5.000 mAh, màn 6,7 inch, bộ nhớ 256 GB, giá 7,9 triệu',
+    ],
+  },
+  {
+    id: 'place', label: 'Review địa điểm', icon: <Storefront size={15} />,
+    examples: [
+      'Quán cà phê Mây ở Đà Lạt: mở cửa 7 giờ, view đồi thông, từ 45k mỗi người',
+      'Homestay Gió ở Vũng Tàu: 6 phòng, 2 phút ra biển, từ 650k mỗi đêm',
+      'Quán bún bò tại Quận 3: hơn 20 món, mở đến 22 giờ, từ 40k',
+    ],
+  },
 ]
 
 export function HomePage() {
@@ -48,17 +68,23 @@ export function HomePage() {
   const area = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
-  const brief = useMemo(() => parseBrief(text), [text])
-  const chosenTpl = tpl === 'auto' ? brief.templateId ?? templates[0].id : tpl
+  const [category, setCategory] = useState<VideoCategory>('bds')
+  const cat = CATEGORIES.find((c) => c.id === category)!
+  const catTemplates = templates.filter((t) => t.category === category)
+  const needsPlace = category !== 'review'
+  const brief = useMemo(() => parseBrief(text, category), [text, category])
+  const chosenTpl = tpl === 'auto' ? brief.templateId ?? catTemplates[0].id : tpl
   const chosenName = templates.find((t) => t.id === chosenTpl)?.name
-  const typed = useTypewriter(EXAMPLES, { paused: !!text })
+  const typed = useTypewriter(cat.examples, { paused: !!text })
+  const canStart = needsPlace ? !!place : !!(text.trim() || files.length)
+  const pickCategory = (c: VideoCategory) => { setCategory(c); setTpl('auto') }
   const [dragging, setDragging] = useState(false)
   const body = useMemo(() => getTemplate(chosenTpl)?.build((place ?? DEMO_PLACE).center) ?? null, [chosenTpl, place])
   const heroBg = useMemo(() => esriSnapshot((place ?? DEMO_PLACE).center, 0.05, 1600, 600), [place])
 
   const fillExample = () => {
     setText(typed.full)
-    if (!place) { setPlace(DEMO_PLACE); setPlaceKey((k) => k + 1) }
+    if (needsPlace && !place) { setPlace(DEMO_PLACE); setPlaceKey((k) => k + 1) }
     area.current?.focus()
   }
 
@@ -75,10 +101,12 @@ export function HomePage() {
   }
 
   const start = async () => {
-    if (!place) return
+    if (!canStart) return
     setBusy(true); setLimit('')
     try {
-      let p = await createProject({ name: brief.place ?? place.name, address: place.address, center: place.center, templateId: chosenTpl, aspect })
+      const at = needsPlace && place ? place : null
+      const name = brief.subject ?? brief.place ?? at?.name ?? 'Video mới'
+      let p = await createProject({ name, address: at?.address ?? '', center: (at ?? DEMO_PLACE).center, templateId: chosenTpl, aspect })
       p = applyBrief(p, brief)
       const ids: string[] = []
       for (const f of files) { try { ids.push((await addAsset(p.id, f, 'khac')).id) } catch { /* đã kiểm tra trước */ } }
@@ -99,18 +127,28 @@ export function HomePage() {
           <div className="absolute inset-0 bg-gradient-to-b from-bg/30 via-bg/70 to-bg" />
         </div>
 
-        <h1 className="text-center text-3xl font-bold tracking-tight md:text-[44px] md:leading-tight">Dự án của bạn, nhìn từ trên cao</h1>
-        <p className="mx-auto mt-3 max-w-xl text-center text-fg-2">Kể vài dòng về dự án. SkyReel dựng cảnh bay, khoanh khu đất, gắn thẻ số liệu rồi mở editor cho bạn chỉnh.</p>
+        <h1 className="text-center text-3xl font-bold tracking-tight md:text-[44px] md:leading-tight">Kể vài dòng, nhận một video dựng sẵn</h1>
+        <p className="mx-auto mt-3 max-w-xl text-center text-fg-2">Bất động sản, review sản phẩm, review địa điểm. SkyReel nối bản đồ, ảnh thật và thẻ số liệu thành video, bạn chỉnh tiếp trong editor.</p>
 
         <div
           onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) } }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false) }}
           onDrop={(e) => { e.preventDefault(); setDragging(false); addFiles(e.dataTransfer.files) }}
-          className={cx('relative mx-auto mt-9 max-w-[820px] rounded-xl border bg-surface shadow-[0_1px_2px_rgb(3_4_94/0.06),0_28px_70px_-30px_rgb(0_119_182/0.4)] transition-colors', dragging ? 'border-accent ring-4 ring-accent/15' : 'border-line-strong')}
+          className={cx('composer relative mx-auto mt-9 max-w-[820px] rounded-xl bg-surface shadow-[0_1px_2px_rgb(3_4_94/0.06),0_28px_70px_-30px_rgb(0_119_182/0.4)]', dragging && 'is-drag')}
         >
-          {dragging && <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-accent-soft/90 text-sm font-semibold text-fg">Thả ảnh phối cảnh, mặt bằng, căn mẫu vào đây</div>}
-          <div className="relative px-5 pt-4">
-            <label htmlFor="brief" className="sr-only">Mô tả dự án</label>
+          {dragging && <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-accent-soft/90 text-sm font-semibold text-fg">Thả ảnh vào đây</div>}
+          <div role="radiogroup" aria-label="Loại video" className="flex flex-wrap gap-1 border-b border-line px-3 pb-2.5 pt-3">
+            {CATEGORIES.map((c) => (
+              <button key={c.id} type="button" role="radio" aria-checked={category === c.id} onClick={() => pickCategory(c.id)}
+                className={cx('inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors', category === c.id ? 'bg-navy text-mist' : 'text-fg-2 hover:bg-surface-2 hover:text-fg')}>
+                {c.icon}{c.label}
+              </button>
+            ))}
+            <span className="ml-auto hidden items-center px-2 text-xs text-fg-3 sm:inline-flex">Thêm loại video sắp có</span>
+          </div>
+
+          <div className="relative px-5 pt-3">
+            <label htmlFor="brief" className="sr-only">Mô tả video</label>
             {!text && (
               <p aria-hidden className="pointer-events-none absolute inset-x-5 top-6 text-[17px] leading-relaxed text-fg-3">
                 {typed.text}<span className="ml-px inline-block h-[1.1em] w-[2px] translate-y-[3px] animate-pulse bg-accent" />
@@ -124,12 +162,12 @@ export function HomePage() {
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Tab' && !text) { e.preventDefault(); fillExample() }
-                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && place) start()
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canStart) start()
               }}
               aria-describedby="brief-hint"
-              className="relative w-full resize-none bg-transparent py-2 text-[17px] leading-relaxed text-fg focus:outline-none"
+              className="relative w-full resize-none bg-transparent py-2 text-[17px] leading-relaxed text-fg focus:outline-none focus-visible:outline-none"
             />
-            <p id="brief-hint" className="sr-only">Ví dụ: {EXAMPLES[0]}. Nhấn Tab để dùng ví dụ đang hiện.</p>
+            <p id="brief-hint" className="sr-only">Ví dụ: {cat.examples[0]}. Nhấn Tab để dùng ví dụ đang hiện.</p>
             {!text && (
               <span className="pointer-events-none absolute bottom-2 right-5 hidden items-center gap-1.5 text-xs text-fg-3 sm:flex">
                 <kbd className="rounded border border-line px-1.5 py-0.5 font-mono text-[11px]">Tab</kbd> dùng câu này
@@ -155,9 +193,13 @@ export function HomePage() {
 
           {body && <StoryStrip body={body} files={files} maxSeconds={plan.maxSeconds} />}
 
-          <div className="px-3">
-            <AddressSearch key={placeKey} bare value={place} initialQuery={place ? undefined : brief.place ?? undefined} onPick={setPlace} label="Vị trí dự án" placeholder="Vị trí dự án, ví dụ: Long Thành, Đồng Nai" />
-          </div>
+          {needsPlace && (
+            <div className="px-3">
+              <AddressSearch key={placeKey} bare value={place} initialQuery={place ? undefined : brief.place ?? undefined} onPick={setPlace}
+                label={category === 'bds' ? 'Vị trí dự án' : 'Vị trí địa điểm'}
+                placeholder={category === 'bds' ? 'Vị trí dự án, ví dụ: Long Thành, Đồng Nai' : 'Địa chỉ quán, homestay, điểm đến'} />
+            </div>
+          )}
 
           <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-line px-3 py-3">
             <div role="radiogroup" aria-label="Định dạng video" className="flex rounded-ctl bg-surface-2 p-0.5">
@@ -179,11 +221,11 @@ export function HomePage() {
               onChange={setTpl}
               size="sm"
               className="max-w-[230px]"
-              options={[{ value: 'auto', label: tpl === 'auto' && text ? `Tự chọn: ${chosenName}` : 'Kiểu: tự chọn', icon: <Sparkle size={14} className="text-accent" /> }, ...templates.map((t) => ({ value: t.id, label: t.name }))]}
+              options={[{ value: 'auto', label: tpl === 'auto' && text ? `Tự chọn: ${chosenName}` : 'Kiểu: tự chọn', icon: <Sparkle size={14} className="text-accent" /> }, ...catTemplates.map((t) => ({ value: t.id, label: t.name }))]}
             />
             <Button variant="subtle" size="sm" onClick={() => fileInput.current?.click()}><Paperclip size={15} /> Ảnh{files.length ? ` (${files.length})` : ''}</Button>
             <input ref={fileInput} type="file" multiple accept={ACCEPTED_TYPES.join(',')} className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
-            <Button className="ml-auto" disabled={!place || busy} onClick={start} title={place ? 'Ctrl + Enter' : 'Chọn vị trí dự án trước'}>Bắt đầu <ArrowRight size={16} weight="bold" /></Button>
+            <Button className="ml-auto" disabled={!canStart || busy} onClick={start} title={canStart ? 'Ctrl + Enter' : needsPlace ? 'Chọn vị trí trước' : 'Gõ mô tả hoặc thêm ảnh trước'}>Bắt đầu <ArrowRight size={16} weight="bold" /></Button>
           </div>
         </div>
 

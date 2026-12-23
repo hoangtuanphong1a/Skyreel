@@ -153,6 +153,52 @@ const DEFS: TemplateDef[] = [
     audio: [music(9)],
     landingStyle: 'cut',
   },
+  {
+    id: 'review-san-pham',
+    category: 'review',
+    name: 'Review sản phẩm',
+    description: 'Mở đầu gây chú ý, cận cảnh từng điểm nổi bật, chốt bằng giá và lời khuyên.',
+    previewImage: '',
+    tags: ['Review', 'Sản phẩm'],
+    scenes: [
+      { kind: 'photo', label: 'Mở đầu', duration: 2, assetId: '', motion: 'pushIn', speed: 1.2 },
+      { kind: 'photo', label: 'Toàn thân sản phẩm', duration: 2.5, assetId: '', motion: 'pan', speed: 1 },
+      { kind: 'photo', label: 'Điểm nổi bật 1', duration: 2.5, assetId: '', motion: 'pushIn', speed: 1 },
+      { kind: 'photo', label: 'Điểm nổi bật 2', duration: 2.5, assetId: '', motion: 'pullOut', speed: 1 },
+      { kind: 'photo', label: 'Dùng thực tế', duration: 3, assetId: '', motion: 'flyThrough', speed: 1 },
+      { kind: 'photo', label: 'Chốt giá', duration: 2.5, assetId: '', motion: 'pushIn', speed: 0.8 },
+    ],
+    overlays: [],
+    texts: [
+      title('Tên sản phẩm', 0.2, 2, 'Có đáng mua không?'),
+      { kind: 'stat', text: '5.000 MAH', sub: 'pin dùng cả ngày', start: 4.8, duration: 2.4, anchor: { type: 'screen', x: 0.5, y: 0.74 }, color: SKY, style: 'tilt', enter: 'slide' },
+      { kind: 'price', text: '7,9 triệu', sub: 'giá tham khảo', start: 12.8, duration: 2.2, anchor: { type: 'screen', x: 0.5, y: 0.8 }, color: MIST, style: 'tilt', enter: 'slide' },
+    ],
+    audio: [music(15)],
+  },
+  {
+    id: 'review-dia-diem',
+    category: 'place',
+    name: 'Review quán, homestay, điểm đến',
+    description: 'Bay tới vị trí trên bản đồ, hạ cánh vào không gian thật, gắn giá và giờ mở cửa.',
+    previewImage: esriSnapshot([106.7, 10.776], 0.012),
+    tags: ['Review', 'Địa điểm'],
+    scenes: [
+      { kind: 'map', label: 'Bay tới khu vực', duration: 3, easing: 'easeInOut', keys: [k(0, [0, 0], 9000), k(3, [0, 0], 1400, 35, 20)] },
+      { kind: 'map', label: 'Ghim địa điểm', duration: 2, easing: 'easeInOut', keys: [k(0, [0, 0], 1400, 35, 20), k(2, [0, 0], 500, 55, 45)] },
+      { kind: 'photo', label: 'Mặt tiền', duration: 2.5, assetId: '', motion: 'pushIn', speed: 1 },
+      { kind: 'photo', label: 'Không gian', duration: 2.5, assetId: '', motion: 'flyThrough', speed: 1 },
+      { kind: 'photo', label: 'Món hoặc phòng nổi bật', duration: 2.5, assetId: '', motion: 'pan', speed: 1 },
+      { kind: 'photo', label: 'Chốt lại', duration: 2.5, assetId: '', motion: 'pullOut', speed: 1 },
+    ],
+    overlays: [{ kind: 'pin', name: 'Địa điểm', geojson: point([0, 0]), color: SKY, start: 3, duration: 2 }],
+    texts: [
+      title('Tên địa điểm', 0.3, 2.5, 'Địa chỉ'),
+      { kind: 'stat', text: '7 GIỜ', sub: 'mở cửa mỗi sáng', start: 3.2, duration: 1.8, anchor: { type: 'geo', offset: [0.0004, 0.0006] }, color: SKY, style: 'pin', enter: 'pop' },
+      { kind: 'price', text: 'Từ 45k', sub: 'mỗi người', start: 10.5, duration: 4, anchor: { type: 'screen', x: 0.5, y: 0.8 }, color: MIST, style: 'tilt', enter: 'slide' },
+    ],
+    audio: [music(15)],
+  },
 ]
 
 export const TEMPLATE_DEFS = DEFS
@@ -160,6 +206,7 @@ export const TEMPLATE_DEFS = DEFS
 export function listTemplates(): Template[] {
   return DEFS.map((d) => ({
     id: d.id,
+    category: d.category ?? 'bds',
     name: d.name,
     description: d.description,
     previewImage: d.previewImage,

@@ -42,3 +42,22 @@ it('không có số liệu thì giữ nguyên', () => {
   const p = buildDemoProject()
   expect(applyBrief(p, parseBrief('căn hộ đẹp'))).toBe(p)
 })
+
+it('review sản phẩm: đọc pin, màn hình, giá; tên sản phẩm trước dấu hai chấm', () => {
+  const b = parseBrief('Tai nghe Sora X2: pin 30 giờ, chống ồn 40%, giá 1,9 triệu', 'review')
+  expect(b.subject).toBe('Tai nghe Sora X2')
+  expect(b.templateId).toBe('review-san-pham')
+  expect(b.stats.map((s) => s.value)).toEqual(['30 GIỜ', '40%', '1,9 triệu'])
+  expect(b.stats[2].kind).toBe('price')
+})
+
+it('review địa điểm: giá k và vị trí', () => {
+  const b = parseBrief('Quán cà phê Mây ở Đà Lạt: mở cửa 7 giờ, từ 45k mỗi người', 'place')
+  expect(b.templateId).toBe('review-dia-diem')
+  expect(b.place).toBe('Đà Lạt')
+  expect(b.stats.map((s) => s.value)).toEqual(['7 GIỜ', 'Từ 45k'])
+})
+
+it('km không bị đọc thành k', () => {
+  expect(parseBrief('3 km tới cầu').stats[0].value).toBe('3 KM')
+})

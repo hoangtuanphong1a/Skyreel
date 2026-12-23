@@ -64,7 +64,7 @@ Thanh điều hướng chung (trừ editor và đăng nhập): logo SkyReel, Tra
 | Trang | Đường dẫn | Nội dung |
 |---|---|---|
 | Đăng nhập / đăng ký | `/dang-nhap` | Email + mật khẩu, nút Google (chỉ giao diện). Đăng nhập tạm: nhập gì cũng vào, lưu người dùng mẫu trong trình duyệt |
-| Trang chủ | `/` | Bàn dựng (sửa 2026-12-23 theo góp ý user: bớt giống Maptake): trái là form mô tả dự án có con số, vị trí, kiểu video, ảnh dự án, nút Bắt đầu; phải là khung video xem thử đổi tỉ lệ theo định dạng, nền vệ tinh thật, thẻ số liệu đọc từ mô tả, dải kịch bản cảnh theo mẫu. Bên dưới: dự án gần đây, mẫu gợi ý |
+| Trang chủ | `/` | Sửa 2026-12-23 theo góp ý user. Web thương mại làm nhiều loại video; làm trước Bất động sản, Review sản phẩm, Review địa điểm. Khung chat ở giữa: tab Loại video, mô tả với chữ gợi ý tự gõ, dải kịch bản cảnh (bay, hạ cánh, ảnh), vị trí (ẩn với review sản phẩm), định dạng 9:16/4:5/1:1/16:9, kiểu video, ảnh (kéo thả được), Bắt đầu. Khi focus cả khung có viền gradient mảnh. Bên dưới: dự án gần đây, mẫu gợi ý |
 | Dự án | `/du-an` | Lưới thẻ dự án (ảnh bìa, tên, độ dài, ngày sửa, trạng thái Nháp/Đã xuất), tìm, lọc, đổi tên, nhân bản, xoá (có xác nhận) |
 | Mẫu | `/mau` | Các kiểu video BĐS (mục 7). Xem trước dạng ảnh động/ảnh tĩnh, nút "Dùng mẫu này" tạo dự án mới |
 | Tệp | `/tep` | Kho ảnh đã tải lên của mọi dự án và (sau này) video đã xuất; xem dung lượng đã dùng / hạn mức |
