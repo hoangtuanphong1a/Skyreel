@@ -18,6 +18,9 @@ export function getSettings(): Promise<SiteSettings> {
   return cache
 }
 
+/** Bỏ bản nhớ tạm: lần gọi getSettings sau sẽ hỏi lại server (vd sau khi admin lưu). */
+export function refreshSettings() { cache = null }
+
 /** Số điện thoại hoặc link → link zalo.me. Số bắt đầu bằng 0 đổi sang 84. */
 export function zaloLink(v: string | null | undefined): string {
   const s = String(v ?? '').trim()

@@ -3,11 +3,13 @@ import type { Icon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { ApiError, type PageMeta } from '../api/http'
+import { refreshSettings, zaloLink } from '../api/settings'
 import { cx } from '../lib/format'
 import { Button } from '../ui/Button'
 import { Dropdown } from '../ui/Dropdown'
 import { Field } from '../ui/Field'
 import { Skeleton } from '../ui/Skeleton'
+import { QrSvg } from '../ui/ZaloContact'
 import { toast } from '../ui/Toast'
 import { adminApi, type AuditLog, type Revenue, type ServerPlan, type Settings } from './api'
 import { Empty, PageHeader, Panel, Pill, Table, dtt, planName, vnd } from './ui'
@@ -471,7 +473,7 @@ export function SettingsPage() {
       // Chỉ gửi các trường của form: GET trả kèm id/createdAt/updatedAt, server từ chối trường lạ.
       const pick = Object.fromEntries(Object.keys(EMPTY).map((k) => [k, s[k as keyof Settings]])) as unknown as Settings
       const body = { ...pick, bankCode: s.bankCode?.trim().toUpperCase() ?? '', bankHolder: s.bankHolder?.trim().toUpperCase() ?? '' }
-      await adminApi.saveSettings(body); toast('Đã lưu cài đặt', 'success')
+      await adminApi.saveSettings(body); refreshSettings(); toast('Đã lưu cài đặt', 'success')
     } catch (e2) { toast(errMsg(e2), 'error') } finally { setBusy(false) }
   }
 
@@ -483,6 +485,7 @@ export function SettingsPage() {
     r.readAsDataURL(file)
   }
 
+  const qrLink = zaloLink(s.zaloUrl || s.phone)
   if (!loaded) return <Empty>Đang tải</Empty>
   return (
     <form onSubmit={save} className="flex flex-col gap-6">
@@ -497,9 +500,12 @@ export function SettingsPage() {
           </div>
           <div className="flex flex-col items-center gap-2">
             <span className="text-sm font-medium">Ảnh QR Zalo</span>
-            <div className={cx('flex h-36 w-36 items-center justify-center overflow-hidden rounded-ctl', s.zaloQrImage ? 'bg-white p-1.5' : 'bg-surface-2 ring-1 ring-line')}>
-              {s.zaloQrImage ? <img src={s.zaloQrImage} alt="QR Zalo đã tải" className="h-full w-full object-contain" /> : <span className="px-3 text-center text-[11px] text-fg-3">Chưa có ảnh, trang sẽ tự vẽ QR từ số Zalo</span>}
+            <div className={cx('flex h-36 w-36 items-center justify-center overflow-hidden rounded-ctl', s.zaloQrImage || qrLink ? 'bg-white p-1.5' : 'bg-surface-2 ring-1 ring-line')}>
+              {s.zaloQrImage ? <img src={s.zaloQrImage} alt="QR Zalo đã tải" className="h-full w-full object-contain" />
+                : qrLink ? <QrSvg text={qrLink} label="QR Zalo tự vẽ từ số" className="h-full w-full" />
+                : <span className="px-3 text-center text-[11px] text-fg-3">Nhập số hoặc link Zalo, QR sẽ tự vẽ ở đây</span>}
             </div>
+            <span className="max-w-36 text-center text-[11px] text-fg-3">{s.zaloQrImage ? 'Đang dùng ảnh tải lên' : qrLink ? 'Tự vẽ từ số Zalo, lưu để hiện ở trang đăng nhập' : ''}</span>
             <div className="flex gap-2">
               <label className="cursor-pointer text-xs font-medium text-accent hover:underline">
                 Tải ảnh lên<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => uploadQr(e.target.files?.[0])} />

@@ -1,13 +1,14 @@
 import { ChatCircleDots } from '@phosphor-icons/react'
 import qrcode from 'qrcode-generator'
-import { useEffect, useMemo, useState } from 'react'
-import { getSettings, zaloSource, type SiteSettings } from '../api/settings'
+import { useMemo } from 'react'
+import { zaloSource } from '../api/settings'
 import { useT } from '../i18n'
 import { cx } from '../lib/format'
 import { Skeleton } from './Skeleton'
+import { useSiteSettings } from './useSiteSettings'
 
 /** Vẽ QR thành path SVG (không dùng canvas: tiện ích chống theo dõi có thể làm méo canvas). */
-function QrSvg({ text, label, className }: { text: string; label: string; className?: string }) {
+export function QrSvg({ text, label, className }: { text: string; label: string; className?: string }) {
   const { d, size } = useMemo(() => {
     const q = qrcode(0, 'M')
     q.addData(text)
@@ -30,12 +31,7 @@ function QrSvg({ text, label, className }: { text: string; label: string; classN
 /** qrClassName: đổi cỡ ô QR (vd trang đăng nhập cho QR co giãn theo cột). */
 export function ZaloContact({ className, compact, qrClassName }: { className?: string; compact?: boolean; qrClassName?: string }) {
   const { t } = useT()
-  const [s, setS] = useState<SiteSettings | null>(null)
-  useEffect(() => {
-    let alive = true
-    getSettings().then((v) => { if (alive) setS(v) })
-    return () => { alive = false }
-  }, [])
+  const s = useSiteSettings()
   const link = s ? zaloSource(s) : ''
   const qrBox = cx('shrink-0 rounded-ctl bg-white p-2', qrClassName ?? (compact ? 'h-36 w-36' : 'h-48 w-48'))
   return (

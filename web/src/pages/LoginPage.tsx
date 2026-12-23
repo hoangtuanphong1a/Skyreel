@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '../api/http'
 import { PLANS } from '../api/plans'
 import { seedIfEmpty } from '../api/seed'
-import { getSettings, zaloSource, type SiteSettings } from '../api/settings'
+import { zaloSource, type SiteSettings } from '../api/settings'
 import { getUser, login } from '../api/user'
 import { usePlans } from '../app/session'
 import { useTheme } from '../app/useTheme'
@@ -14,6 +14,7 @@ import { Field } from '../ui/Field'
 import { LangSwitch } from '../ui/LangSwitch'
 import { Logo } from '../ui/Logo'
 import { ZaloContact } from '../ui/ZaloContact'
+import { useSiteSettings } from '../ui/useSiteSettings'
 import { useT, type Key } from '../i18n'
 
 /*
@@ -215,7 +216,7 @@ export function LoginPage() {
   const [show, setShow] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [settings, setSettings] = useState<SiteSettings | null>(null)
+  const settings = useSiteSettings()
   const [layout, setLayout] = useState(readLayout)
   const commit = () => setLayout((l) => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(l)) } catch { /* bộ nhớ đầy hoặc bị chặn: bỏ qua */ } return l })
 
@@ -225,7 +226,6 @@ export function LoginPage() {
   useEffect(() => {
     let alive = true
     getUser().then((u) => { if (alive && u) nav(target, { replace: true }) })
-    getSettings().then((s) => { if (alive) setSettings(s) })
     return () => { alive = false }
   }, [nav, target])
 
