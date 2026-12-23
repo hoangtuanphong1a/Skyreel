@@ -1,4 +1,4 @@
-import { CaretDown, List, Plus, SignOut, UserCircle, X } from '@phosphor-icons/react'
+import { CaretDown, List, Plus, SignOut, Tag, UserCircle, X } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
@@ -64,7 +64,7 @@ function AccountMenu() {
             <UserCircle size={16} /> Tài khoản
           </button>
           <button role="menuitem" type="button" onClick={() => { setOpen(false); nav('/bang-gia') }} className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-2 text-sm hover:bg-surface-2">
-            <span className="w-4" /> Bảng giá
+            <Tag size={16} /> Bảng giá
           </button>
           <button role="menuitem" type="button" onClick={async () => { await signOut(); nav('/dang-nhap') }} className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-2 text-sm text-fg-2 hover:bg-surface-2">
             <SignOut size={16} /> Đăng xuất
@@ -103,7 +103,7 @@ export function AppLayout() {
             </nav>
           )}
           <div className={cx('flex items-center gap-1.5', !user && 'ml-auto', 'max-md:ml-auto')}>
-            <NavLink to="/bang-gia" className={(a) => cx(linkCls(a), 'hidden sm:inline-flex')}>Bảng giá</NavLink>
+            {!user && <NavLink to="/bang-gia" className={linkCls}>Bảng giá</NavLink>}
             {user ? (
               <>
                 <Button size="md" onClick={() => nav('/?moi=1')} className="hidden rounded-full sm:inline-flex"><Plus size={16} weight="bold" /> Dự án mới</Button>

@@ -80,6 +80,7 @@ export function HomePage() {
   const canStart = needsPlace ? !!place : !!(text.trim() || files.length)
   const pickCategory = (c: VideoCategory) => { setCategory(c); setTpl('auto') }
   const [dragging, setDragging] = useState(false)
+  const heroBg = useMemo(() => esriSnapshot((place ?? DEMO_PLACE).center, 0.08, 1800, 700), [place])
   const body = useMemo(() => getTemplate(chosenTpl)?.build((place ?? DEMO_PLACE).center) ?? null, [chosenTpl, place])
 
   const fillExample = () => {
@@ -133,8 +134,8 @@ export function HomePage() {
     <div className="px-4 pb-24 md:px-6">
       <section className="relative isolate -mx-4 px-4 pb-6 pt-14 md:-mx-6 md:px-6 md:pt-20">
         <div aria-hidden className="absolute inset-x-0 -top-24 -z-10 h-[680px] overflow-hidden">
-          <HeroVideo />
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgb(7_11_20/0.55),rgb(7_11_20/0.35)_40%,rgb(7_11_20/0.7))]" />
+          <img src={heroBg} alt="" className="hero-drift sat-duotone h-full w-full object-cover opacity-45" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgb(0_119_182/0.3),transparent_65%)]" />
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_75%_65%_at_50%_40%,transparent,var(--bg)_88%)]" />
           <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-b from-transparent to-bg" />
         </div>
@@ -269,7 +270,8 @@ export function HomePage() {
         <p className="mt-1.5 max-w-[60ch] text-sm text-fg-2">Bấm một ô để điền sẵn câu mẫu, sửa lại theo dự án của bạn.</p>
         <div className="mt-6 grid gap-3 md:h-[420px] md:grid-cols-[1.35fr_1fr] md:grid-rows-2">
           <ShowTile className="md:row-span-2" image={esriSnapshot(DEMO_PLACE.center, 0.03, 900, 900)} icon={<Buildings size={18} />} title="Bất động sản"
-            text="Hạ từ trên cao xuống khu đất, khoanh ranh giới, gắn khoảng cách và giá rồi vào phối cảnh." onClick={() => tryCategory('bds')} />
+            text="Hạ từ trên cao xuống khu đất, khoanh ranh giới, gắn khoảng cách và giá rồi vào phối cảnh." onClick={() => tryCategory('bds')}
+            sample={<SampleVideo src="/media/mau-bds.mp4" poster="/media/mau-bds.jpg" label="Video mẫu bất động sản" />} />
           <ShowTile pattern icon={<Package size={18} />} title="Review sản phẩm"
             text="Mở đầu gây chú ý, cận cảnh từng điểm nổi bật, chốt bằng giá." onClick={() => tryCategory('review')} />
           <ShowTile image={esriSnapshot([106.7008, 10.7765], 0.008, 700, 400)} icon={<Storefront size={18} />} title="Review địa điểm"
@@ -317,14 +319,15 @@ function Reveal({ className, children }: { className?: string; children: ReactNo
   )
 }
 
-function ShowTile({ image, pattern, icon, title, text, onClick, className }: { image?: string; pattern?: boolean; icon: ReactNode; title: string; text: string; onClick: () => void; className?: string }) {
+function ShowTile({ image, pattern, icon, title, text, onClick, className, sample }: { image?: string; pattern?: boolean; icon: ReactNode; title: string; text: string; onClick: () => void; className?: string; sample?: ReactNode }) {
   return (
     <button type="button" onClick={onClick}
       className={cx('raised group relative flex min-h-[200px] flex-col justify-end overflow-hidden rounded-xl p-5 text-left transition-transform active:scale-[0.99]', className)}>
       {image && <img src={image} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-70 transition-[transform,opacity] duration-700 group-hover:scale-[1.04] group-hover:opacity-90" />}
       {pattern && <div className="contour-bg absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgb(0_180_216/0.25),transparent_55%)]" />}
       <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/60 to-transparent" />
-      <div className="relative">
+      {sample && <div className="absolute right-5 top-5 hidden h-[calc(100%-40px)] sm:block">{sample}</div>}
+      <div className={cx('relative', !!sample && 'sm:max-w-[55%]')}>
         <span className="flex h-8 w-8 items-center justify-center rounded-ctl bg-surface-3/80 text-sky shadow-[inset_0_0_0_1px_var(--border-strong)] backdrop-blur">{icon}</span>
         <h3 className="mt-3 text-lg font-semibold">{title}</h3>
         <p className="mt-1 max-w-[42ch] text-sm leading-relaxed text-fg-2">{text}</p>
@@ -334,10 +337,14 @@ function ShowTile({ image, pattern, icon, title, text, onClick, className }: { i
   )
 }
 
-/** Nền video trang chủ (video Kling của SkyReel, đã cắt 16:9 và nén). Giảm chuyển động: chỉ hiện ảnh tĩnh. */
-function HeroVideo() {
+/** Video mẫu dọc 9:16 trong khung điện thoại (video Kling của SkyReel, giữ nguyên nhãn AI). */
+function SampleVideo({ src, poster, label }: { src: string; poster: string; label: string }) {
   const reduce = useReducedMotion()
-  const cls = 'h-full w-full object-cover [filter:saturate(0.8)_contrast(1.05)]'
-  if (reduce) return <img src="/media/hero-bg.jpg" alt="" className={cls} />
-  return <video className={cls} src="/media/hero-bg.mp4" poster="/media/hero-bg.jpg" autoPlay muted loop playsInline preload="auto" />
+  return (
+    <div className="relative aspect-[9/16] h-full overflow-hidden rounded-[18px] bg-bg shadow-[inset_0_0_0_1px_var(--border-strong),0_24px_60px_-20px_rgb(0_0_0/0.8)] ring-4 ring-surface-2">
+      {reduce
+        ? <img src={poster} alt={label} className="h-full w-full object-cover" />
+        : <video src={src} poster={poster} aria-label={label} className="h-full w-full object-cover" autoPlay muted loop playsInline preload="metadata" />}
+    </div>
+  )
 }
