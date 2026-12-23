@@ -14,12 +14,14 @@ import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Skeleton } from '../ui/Skeleton'
 import { toast } from '../ui/Toast'
+import { useT } from '../i18n'
 
 type Filter = 'all' | 'draft' | 'exported'
 
 export function ProjectsPage() {
   const nav = useNavigate()
   const { plan } = useUser()
+  const { t, tc } = useT()
   const [list, setList] = useState<Project[] | null>(null)
   const [error, setError] = useState(false)
   const [q, setQ] = useState('')
@@ -42,9 +44,9 @@ export function ProjectsPage() {
   }, [list, q, filter])
 
   const duplicate = async (p: Project) => {
-    try { await duplicateProject(p.id); toast('Đã nhân bản dự án', 'success'); load() } catch (e) {
-      if (e instanceof LimitError) setLimit(e.message)
-      else toast('Không nhân bản được', 'error')
+    try { await duplicateProject(p.id); toast(t('projects.duplicated'), 'success'); load() } catch (e) {
+      if (e instanceof LimitError) setLimit(tc(e.message))
+      else toast(t('projects.dupFail'), 'error')
     }
   }
 
@@ -52,30 +54,30 @@ export function ProjectsPage() {
     <div className="mx-auto max-w-7xl px-4 py-8 md:px-6">
       <div className="flex flex-wrap items-end gap-4">
         <div className="mr-auto">
-          <h1 className="text-2xl font-bold tracking-tight">Dự án</h1>
-          {list && <p className="mt-1 text-sm text-fg-2"><span className="num">{list.length}</span>{plan.maxProjects !== null && <> / <span className="num">{plan.maxProjects}</span></>} dự án trong gói {plan.name}</p>}
+          <h1 className="text-2xl font-bold tracking-tight">{t('projects.title')}</h1>
+          {list && <p className="mt-1 text-sm text-fg-2">{plan.maxProjects !== null ? t('projects.count', { n: list.length, max: plan.maxProjects, plan: tc(plan.name) }) : t('projects.countNoMax', { n: list.length, plan: tc(plan.name) })}</p>}
         </div>
         <div className="relative w-full sm:w-72">
           <MagnifyingGlass size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
-          <input aria-label="Tìm dự án" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm theo tên hoặc địa chỉ" className="h-9 w-full rounded-ctl border border-line bg-surface pl-9 pr-3 text-sm placeholder:text-fg-3 focus:border-accent focus:outline-none" />
+          <input aria-label={t('projects.search')} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('projects.searchPh')} className="h-9 w-full rounded-ctl border border-line bg-surface pl-9 pr-3 text-sm placeholder:text-fg-3 focus:border-accent focus:outline-none" />
         </div>
-        <Dropdown<Filter> label="Trạng thái" value={filter} onChange={setFilter} align="right" className="w-36" options={[{ value: 'all', label: 'Tất cả' }, { value: 'draft', label: 'Nháp' }, { value: 'exported', label: 'Đã xuất' }]} />
-        <Button onClick={() => nav('/?moi=1')}><Plus size={16} weight="bold" /> Dự án mới</Button>
+        <Dropdown<Filter> label={t('projects.status')} value={filter} onChange={setFilter} align="right" className="w-36" options={[{ value: 'all', label: t('projects.all') }, { value: 'draft', label: t('common.draft') }, { value: 'exported', label: t('common.exported') }]} />
+        <Button onClick={() => nav('/?moi=1')}><Plus size={16} weight="bold" /> {t('common.newProject')}</Button>
       </div>
 
       {limit && <div className="mt-6"><LimitNotice message={limit} /></div>}
 
       <div className="mt-8">
         {error ? (
-          <EmptyState icon={<WarningCircle size={22} />} title="Không tải được danh sách" hint="Dữ liệu trong trình duyệt đang lỗi hoặc bị chặn." action={<Button variant="ghost" onClick={load}>Thử lại</Button>} />
+          <EmptyState icon={<WarningCircle size={22} />} title={t('projects.loadFail')} hint={t('projects.loadFailHint')} action={<Button variant="ghost" onClick={load}>{t('common.retry')}</Button>} />
         ) : !list ? (
           <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {Array.from({ length: 5 }, (_, i) => <div key={i}><Skeleton className="aspect-[4/5] w-full" /><Skeleton className="mt-3 h-4 w-3/4" /></div>)}
           </div>
         ) : list.length === 0 ? (
-          <EmptyState icon={<FolderSimpleDashed size={22} />} title="Chưa có dự án nào" hint="Nhập địa chỉ dự án và vài tấm ảnh, SkyReel dựng sẵn bản nháp video." action={<Button onClick={() => nav('/?moi=1')}>Tạo dự án đầu tiên</Button>} />
+          <EmptyState icon={<FolderSimpleDashed size={22} />} title={t('projects.empty')} hint={t('projects.emptyHint')} action={<Button onClick={() => nav('/?moi=1')}>{t('projects.emptyAction')}</Button>} />
         ) : shown.length === 0 ? (
-          <EmptyState icon={<MagnifyingGlass size={22} />} title="Không có dự án khớp" hint="Thử từ khoá khác hoặc bỏ bộ lọc." action={<Button variant="ghost" onClick={() => { setQ(''); setFilter('all') }}>Xoá bộ lọc</Button>} />
+          <EmptyState icon={<MagnifyingGlass size={22} />} title={t('projects.noMatch')} hint={t('projects.noMatchHint')} action={<Button variant="ghost" onClick={() => { setQ(''); setFilter('all') }}>{t('projects.clearFilter')}</Button>} />
         ) : (
           <div className="grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {shown.map((p) => (
@@ -91,20 +93,20 @@ export function ProjectsPage() {
         )}
       </div>
 
-      <Dialog open={!!renaming} onClose={() => setRenaming(null)} title="Đổi tên dự án" width="sm"
+      <Dialog open={!!renaming} onClose={() => setRenaming(null)} title={t('projects.renameTitle')} width="sm"
         footer={<>
-          <Button variant="ghost" onClick={() => setRenaming(null)}>Huỷ</Button>
-          <Button disabled={!newName.trim()} onClick={async () => { await renameProject(renaming!.id, newName); setRenaming(null); load() }}>Lưu</Button>
+          <Button variant="ghost" onClick={() => setRenaming(null)}>{t('common.cancel')}</Button>
+          <Button disabled={!newName.trim()} onClick={async () => { await renameProject(renaming!.id, newName); setRenaming(null); load() }}>{t('common.save')}</Button>
         </>}>
-        <Field label="Tên mới" value={newName} onChange={(e) => setNewName(e.target.value)} />
+        <Field label={t('projects.newName')} value={newName} onChange={(e) => setNewName(e.target.value)} />
       </Dialog>
 
-      <Dialog open={!!deleting} onClose={() => setDeleting(null)} title="Xoá dự án?" width="sm"
+      <Dialog open={!!deleting} onClose={() => setDeleting(null)} title={t('projects.deleteTitle')} width="sm"
         footer={<>
-          <Button variant="ghost" onClick={() => setDeleting(null)}>Huỷ</Button>
-          <Button variant="danger" onClick={async () => { await deleteProject(deleting!.id); setDeleting(null); toast('Đã xoá dự án', 'success'); load() }}>Xoá</Button>
+          <Button variant="ghost" onClick={() => setDeleting(null)}>{t('common.cancel')}</Button>
+          <Button variant="danger" onClick={async () => { await deleteProject(deleting!.id); setDeleting(null); toast(t('projects.deleted'), 'success'); load() }}>{t('common.delete')}</Button>
         </>}>
-        Dự án <strong className="text-fg">{deleting?.name}</strong> và ảnh đã tải lên của nó sẽ bị xoá khỏi trình duyệt này. Không hoàn tác được.
+        {t('projects.deleteBody1')} <strong className="text-fg">{deleting?.name}</strong> {t('projects.deleteBody2')}
       </Dialog>
     </div>
   )

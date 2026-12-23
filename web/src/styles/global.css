@@ -49,7 +49,8 @@ body {
 }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.contour-bg { background-image: var(--contour); background-size: 240px 240px; }
+/* vân đường đồng mức, sinh bằng scripts/gen-topo.mjs, ô 800px lặp liền mạch */
+.contour-bg { background-image: url('/patterns/topo.svg'); background-size: 800px 800px; background-position: center; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

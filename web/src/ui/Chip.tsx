@@ -1,3 +1,4 @@
+import { useT } from '../i18n'
 import type { ButtonHTMLAttributes } from 'react'
 import { cx } from '../lib/format'
 
@@ -33,4 +34,4 @@ export function Badge({ children, tone = 'neutral' }: { children: React.ReactNod
   )
 }
 
-export function Soon() { return <Badge tone="soon">Sắp có</Badge> }
+export function Soon() { const { t } = useT(); return <Badge tone="soon">{t('common.soon')}</Badge> }

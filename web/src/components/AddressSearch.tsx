@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useId, useRef, useState } from 'react'
 import { searchPlaces, type PlaceResult } from '../api/geo'
 import { DEMO_CENTER } from '../api/seed'
 import { cx } from '../lib/format'
+import { useT } from '../i18n'
 
 interface Props {
   onPick: (r: PlaceResult) => void
@@ -19,8 +20,9 @@ export const DEMO_PLACE: PlaceResult = { name: 'Long Thành', address: 'Long Th�
 
 /** Ô tìm địa chỉ (Nominatim), gợi ý khi gõ, báo lỗi ngay dưới ô. */
 export const AddressSearch = forwardRef<HTMLInputElement, Props>(function AddressSearch(
-  { onPick, value, label = 'Địa chỉ dự án', placeholder = 'Ví dụ: Long Thành, Đồng Nai', className, bare, initialQuery }, ref,
+  { onPick, value, label, placeholder, className, bare, initialQuery }, ref,
 ) {
+  const { t, tc } = useT()
   const [q, setQ] = useState(value?.address ?? initialQuery ?? '')
   const [items, setItems] = useState<PlaceResult[]>([])
   const [open, setOpen] = useState(false)
@@ -44,7 +46,7 @@ export const AddressSearch = forwardRef<HTMLInputElement, Props>(function Addres
         setItems(r); setError(''); setOpen(true); setActive(r.length ? 0 : -1)
       } catch (e) {
         if (my !== reqId.current) return
-        setItems([]); setError(e instanceof Error ? e.message : 'Không tìm được địa chỉ')
+        setItems([]); setError(e instanceof Error ? tc(e.message) : t('address.fail'))
       } finally {
         if (my === reqId.current) setBusy(false)
       }
@@ -60,7 +62,7 @@ export const AddressSearch = forwardRef<HTMLInputElement, Props>(function Addres
 
   return (
     <div className={cx('relative flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className={bare ? 'sr-only' : 'text-sm font-medium text-fg'}>{label}</label>
+      <label htmlFor={id} className={bare ? 'sr-only' : 'text-sm font-medium text-fg'}>{label ?? t('address.label')}</label>
       <div className="relative">
         {bare ? <MapPin size={16} weight="fill" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-accent" /> : <MagnifyingGlass size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />}
         <input
@@ -72,7 +74,7 @@ export const AddressSearch = forwardRef<HTMLInputElement, Props>(function Addres
           aria-autocomplete="list"
           aria-invalid={!!error}
           value={q}
-          placeholder={placeholder}
+          placeholder={placeholder ?? t('address.ph')}
           onChange={(e) => { setQ(e.target.value); setError('') }}
           onFocus={() => items.length && setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)}
@@ -88,7 +90,7 @@ export const AddressSearch = forwardRef<HTMLInputElement, Props>(function Addres
             !bare && (error ? 'border-danger' : 'border-line'),
           )}
         />
-        {busy && <SpinnerGap size={16} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-fg-3" aria-label="Đang tìm" />}
+        {busy && <SpinnerGap size={16} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-fg-3" aria-label={t('address.searching')} />}
       </div>
       {open && items.length > 0 && (
         <ul id={id + '-list'} role="listbox" className="absolute top-full z-40 mt-1 max-h-72 w-full overflow-auto rounded-card border border-line bg-surface p-1 shadow-pop">
@@ -110,10 +112,10 @@ export const AddressSearch = forwardRef<HTMLInputElement, Props>(function Addres
       {error ? (
         <p className="text-xs text-danger">
           {error}.{' '}
-          <button type="button" className="font-medium text-accent underline underline-offset-2" onClick={() => pick(DEMO_PLACE)}>Dùng vị trí demo</button>
+          <button type="button" className="font-medium text-accent underline underline-offset-2" onClick={() => pick(DEMO_PLACE)}>{t('address.useDemo')}</button>
         </p>
       ) : open && !busy && q.trim().length >= 2 && items.length === 0 ? (
-        <p className="text-xs text-fg-3">Không thấy địa chỉ này, thử ghi rõ quận/huyện, tỉnh.</p>
+        <p className="text-xs text-fg-3">{t('address.notFound')}</p>
       ) : null}
     </div>
   )

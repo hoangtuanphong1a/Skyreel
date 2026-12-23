@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'react'
 import { ACCEPTED_TYPES, validateFile } from '../api/assets'
 import { UploadError } from '../api/types'
 import { cx } from '../lib/format'
+import { useT } from '../i18n'
 
 interface Props {
   onFiles: (files: File[]) => void
@@ -12,7 +13,8 @@ interface Props {
 }
 
 /** Vùng kéo thả ảnh; tự loại file sai loại/quá cỡ và báo lỗi tiếng Việt. */
-export function ImageDrop({ onFiles, compact, className, label = 'Thả ảnh dự án vào đây' }: Props) {
+export function ImageDrop({ onFiles, compact, className, label }: Props) {
+  const { t, tc } = useT()
   const [over, setOver] = useState(false)
   const [error, setError] = useState('')
   const input = useRef<HTMLInputElement>(null)
@@ -22,9 +24,9 @@ export function ImageDrop({ onFiles, compact, className, label = 'Thả ảnh d�
     const ok: File[] = []
     const errs: string[] = []
     for (const f of Array.from(list)) {
-      try { validateFile(f); ok.push(f) } catch (e) { if (e instanceof UploadError) errs.push(e.message) }
+      try { validateFile(f); ok.push(f) } catch (e) { if (e instanceof UploadError) errs.push(tc(e.message)) }
     }
-    setError(errs.length ? [...new Set(errs)].join('. ') + (errs.length > 1 ? ` (${errs.length} tệp bị bỏ qua)` : '') : '')
+    setError(errs.length ? [...new Set(errs)].join('. ') + (errs.length > 1 ? t('drop.skipped', { n: errs.length }) : '') : '')
     if (ok.length) onFiles(ok)
   }
 
@@ -46,8 +48,8 @@ export function ImageDrop({ onFiles, compact, className, label = 'Thả ảnh d�
         )}
       >
         {compact ? <UploadSimple size={18} className="text-accent" /> : <ImageSquare size={26} className="text-accent" />}
-        <span className="text-sm font-medium text-fg">{label}</span>
-        <span className="text-xs text-fg-3">JPG, PNG, WebP, tối đa 25 MB mỗi ảnh</span>
+        <span className="text-sm font-medium text-fg">{label ?? t('drop.label')}</span>
+        <span className="text-xs text-fg-3">{t('drop.formats')}</span>
       </div>
       <input
         ref={input}

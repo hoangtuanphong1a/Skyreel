@@ -8,6 +8,7 @@ import { esriSnapshot } from '../lib/esri'
 import { formatDateVi, formatTimecode } from '../lib/format'
 import { Badge } from '../ui/Chip'
 import { Menu } from '../ui/Menu'
+import { useT } from '../i18n'
 
 interface Props {
   project: Project
@@ -30,6 +31,7 @@ export function useCover(p: Project) {
 
 export function ProjectCard({ project, onRename, onDuplicate, onDelete }: Props) {
   const cover = useCover(project)
+  const { t } = useT()
   const to = `/du-an/${project.id}/sua`
   return (
     <article className="group relative flex flex-col">
@@ -44,22 +46,22 @@ export function ProjectCard({ project, onRename, onDuplicate, onDelete }: Props)
           <Link to={to} className="block truncate text-sm font-semibold text-fg hover:text-accent">{project.name}</Link>
           <p className="mt-0.5 flex items-center gap-2 text-xs text-fg-3">
             <span className="num">{formatTimecode(projectDuration(project))}</span>
-            <span>Sửa {formatDateVi(project.updatedAt)}</span>
+            <span>{t('card.edited', { date: formatDateVi(project.updatedAt) })}</span>
           </p>
         </div>
-        <Badge tone={project.status === 'exported' ? 'accent' : 'neutral'}>{project.status === 'exported' ? 'Đã xuất' : 'Nháp'}</Badge>
+        <Badge tone={project.status === 'exported' ? 'accent' : 'neutral'}>{project.status === 'exported' ? t('common.exported') : t('common.draft')}</Badge>
         {(onRename || onDuplicate || onDelete) && (
           <Menu
-            label={`Tác vụ cho ${project.name}`}
+            label={t('card.actions', { name: project.name })}
             trigger={({ toggle, open }) => (
-              <button type="button" aria-label={`Tác vụ cho ${project.name}`} aria-expanded={open} onClick={toggle} className="-mr-1 flex h-6 w-6 items-center justify-center rounded-ctl text-fg-3 hover:bg-surface-2 hover:text-fg">
+              <button type="button" aria-label={t('card.actions', { name: project.name })} aria-expanded={open} onClick={toggle} className="-mr-1 flex h-6 w-6 items-center justify-center rounded-ctl text-fg-3 hover:bg-surface-2 hover:text-fg">
                 <DotsThree size={18} weight="bold" />
               </button>
             )}
             items={[
-              ...(onRename ? [{ label: 'Đổi tên', icon: <PencilSimple size={15} />, onSelect: onRename }] : []),
-              ...(onDuplicate ? [{ label: 'Nhân bản', icon: <Copy size={15} />, onSelect: onDuplicate }] : []),
-              ...(onDelete ? [{ label: 'Xoá', icon: <Trash size={15} />, onSelect: onDelete, danger: true }] : []),
+              ...(onRename ? [{ label: t('card.rename'), icon: <PencilSimple size={15} />, onSelect: onRename }] : []),
+              ...(onDuplicate ? [{ label: t('card.duplicate'), icon: <Copy size={15} />, onSelect: onDuplicate }] : []),
+              ...(onDelete ? [{ label: t('common.delete'), icon: <Trash size={15} />, onSelect: onDelete, danger: true }] : []),
             ]}
           />
         )}

@@ -2,6 +2,7 @@ import { X } from '@phosphor-icons/react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { cx } from '../lib/format'
 import { Button } from './Button'
+import { useT } from '../i18n'
 
 interface Props {
   open: boolean
@@ -14,6 +15,7 @@ interface Props {
 
 export function Dialog({ open, onClose, title, children, footer, width = 'md' }: Props) {
   const box = useRef<HTMLDivElement>(null)
+  const { t } = useT()
   useEffect(() => {
     if (!open) return
     const prev = document.activeElement as HTMLElement | null
@@ -39,7 +41,7 @@ export function Dialog({ open, onClose, title, children, footer, width = 'md' }:
       >
         <div className="flex items-center justify-between px-5 pt-4 pb-2">
           <h2 className="text-base font-semibold">{title}</h2>
-          <Button data-close variant="subtle" size="sm" icon aria-label="Đóng" onClick={onClose}><X size={16} /></Button>
+          <Button data-close variant="subtle" size="sm" icon aria-label={t('common.close')} onClick={onClose}><X size={16} /></Button>
         </div>
         <div className="px-5 pb-4 text-sm text-fg-2">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
