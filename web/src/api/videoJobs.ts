@@ -53,4 +53,14 @@ export async function videoUrl(id: string): Promise<string> {
   return URL.createObjectURL(await apiBlob(`/video-jobs/${encodeURIComponent(id)}/video`))
 }
 
+/** Khách sửa spec (vd. khoanh phòng) rồi render lại; không tốn credit. */
+export const updateSpec = (id: string, spec: Record<string, unknown>) =>
+  api<VideoJob>(`/video-jobs/${encodeURIComponent(id)}/spec`, { method: 'PUT', body: spec })
+
+/** URL tạm cho một ảnh khách đã gửi; path như trong spec, vd. "input/03.png". */
+export async function inputUrl(id: string, path: string): Promise<string> {
+  const name = path.replace(/^input\//, '')
+  return URL.createObjectURL(await apiBlob(`/video-jobs/${encodeURIComponent(id)}/input/${encodeURIComponent(name)}`))
+}
+
 export const isWorking = (s: JobStatus) => s === 'QUEUED' || s === 'RUNNING'

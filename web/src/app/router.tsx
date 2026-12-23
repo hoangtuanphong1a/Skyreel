@@ -14,6 +14,7 @@ import { AccountPage } from '../pages/AccountPage'
 import { VideoJobPage } from '../pages/VideoJobPage'
 
 const EditorPage = lazy(() => import('../editor/EditorPage'))
+const VideoEditorPage = lazy(() => import('../pages/VideoEditorPage'))
 const AdminRoutes = lazy(() => import('../admin/routes'))
 
 const guard = (el: React.ReactNode) => <RequireAuth>{el}</RequireAuth>
@@ -25,6 +26,14 @@ export const routes: RouteObject[] = [
     element: guard(
       <Suspense fallback={<div data-theme="editor" className="h-[100dvh] bg-bg" />}>
         <EditorPage />
+      </Suspense>,
+    ),
+  },
+  {
+    path: '/video/:id/sua',
+    element: guard(
+      <Suspense fallback={<div className="h-[100dvh] bg-bg" />}>
+        <VideoEditorPage />
       </Suspense>,
     ),
   },

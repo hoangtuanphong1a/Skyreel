@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError } from '../api/http'
 import { agentEdit, getJob, isWorking, jobStatus, videoUrl, type VideoJob } from '../api/videoJobs'
+import { RoomBoxes } from '../components/RoomBoxes'
 import { useT } from '../i18n'
 import { cx } from '../lib/format'
 import { Button } from '../ui/Button'
@@ -20,6 +21,7 @@ export function VideoJobPage() {
   const [ask, setAsk] = useState('')
   const [asking, setAsking] = useState(false)
   const [note, setNote] = useState('')
+  const [poll, setPoll] = useState(0)
 
   // hỏi trạng thái định kỳ khi video đang làm
   useEffect(() => {
@@ -36,7 +38,7 @@ export function VideoJobPage() {
     }
     void tick()
     return () => { stop = true; clearTimeout(timer) }
-  }, [id, asking])
+  }, [id, asking, poll])
 
   useEffect(() => { jobStatus().then(setAgent).catch(() => setAgent(null)) }, [])
 
@@ -106,7 +108,9 @@ export function VideoJobPage() {
                 className={cx('inline-flex h-10 items-center gap-2 rounded-ctl bg-cyan px-4 text-sm font-semibold text-navy transition-transform active:scale-[0.98]', !url && 'pointer-events-none opacity-60')}>
                 <DownloadSimple size={16} weight="bold" /> {url ? t('job.download') : t('job.loading')}
               </a>
-              <Button variant="subtle" disabled title={t('common.soon')}><PencilSimple size={16} /> {t('job.openEditor')}</Button>
+              <Link to={`/video/${id}/sua`} className="inline-flex h-10 items-center gap-2 rounded-ctl px-4 text-sm font-medium text-fg shadow-[inset_0_0_0_1px_var(--border-strong)] transition-colors hover:bg-surface-2 active:scale-[0.98]">
+                <PencilSimple size={16} /> {t('job.openEditor')}
+              </Link>
             </div>
           )}
           {job?.status === 'FAILED' && <Button className="mt-5" variant="subtle" onClick={() => nav('/')}>{t('job.retry')}</Button>}
@@ -130,6 +134,10 @@ export function VideoJobPage() {
               )}
               {note && <p className="mt-2 text-xs text-fg-2">{note}</p>}
             </section>
+          )}
+
+          {job?.status === 'DONE' && job.spec && (
+            <RoomBoxes key={job.updatedAt} job={job} onSaved={(j) => { setJob(j); setPoll((n) => n + 1) }} />
           )}
 
           {job && (

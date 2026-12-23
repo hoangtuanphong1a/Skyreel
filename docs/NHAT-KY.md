@@ -2,6 +2,20 @@
 
 Mỗi ngày một mục, mới nhất ở trên. Mỗi mục: đã thử gì, kết quả (đã chạy thật hay chỉ là giả định), bài học, sửa skill chỗ nào.
 
+## 2026-12-23 (tối): khoanh phòng, cửa sổ sửa video, sửa lỗi kẹt 20%
+
+**Đã làm:**
+- Khoanh phòng trên layout (`web/src/components/RoomBoxes.tsx`): khách kéo một ô quanh từng phòng, ô lưu theo tỉ lệ 0..1 vào `spec.rooms[].box`, bấm "Lưu và làm lại video" (PUT spec, không tốn credit).
+- Cửa sổ sửa video `/video/:id/sua` (`web/src/pages/VideoEditorPage.tsx`), mở từ nút "Mở trong editor" trên trang video: danh sách cảnh bên trái (bấm thì video nhảy tới đầu cảnh, tính bằng `web/src/lib/videoScenes.ts`, khớp thời lượng trong compose), video 9:16 ở giữa, ô sửa chữ của cảnh bên phải (vệ tinh, phối cảnh, mặt bằng, tên phòng + khoanh phòng, giá + thông số).
+- Lỗi tiến độ đứng 20% khi ghép cảnh: `prisma.videoJob.update()` trả PrismaPromise lười, `void this.set(...)` không gọi `.then()` nên lệnh không bao giờ xuống DB. Đổi `set()` thành async và thêm `tick()` bắt lỗi.
+
+**Đã chạy thật:**
+- Job Peninsula làm lại với 4 ô phòng: soi khung cảnh tour phòng, ô sáng đúng phòng khách, bếp, phòng ngủ, phòng tắm. Ảnh phòng bên dưới lệch nhãn do lúc test gửi ảnh sai thứ tự, engine không lỗi.
+- Tái hiện lỗi 20% qua API (đứng 20% suốt 4 phút trong khi engine đã chụp 528 khung); sau khi sửa, phần trăm chạy 29, 33, 42, 46.
+- Test web 167/167, test server video-jobs 21/21, tsc sạch. Cửa sổ sửa video chưa mở thử trên trình duyệt.
+
+**Bài học:** với Prisma, đừng `void` một truy vấn; phải await hoặc gọi trong hàm async.
+
 ## 2026-12-23 (tiếp): cảnh vệ tinh nhanh, hết răng cưa
 
 **Đã làm:** `engine/satellite.mjs` chụp ảnh vệ tinh tĩnh theo từng mức zoom nguyên (z10 đến z18) ở mật độ 2x (2160x3840). Cảnh vệ tinh trong `engine/styles/can-ho/compose.html` ghép các ảnh này kiểu kim tự tháp trên canvas: mức thô làm nền, mức mịn hơn đặt giữa khung, mép làm mờ. Server tự chụp khi prompt có dòng "Toạ độ" (bước "Quay vệ tinh"), lỗi mạng thì bỏ cảnh vệ tinh, video vẫn làm tiếp. Prompt mẫu trên web có thêm dòng toạ độ (không bắt buộc).

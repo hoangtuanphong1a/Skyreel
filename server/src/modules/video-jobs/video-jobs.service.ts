@@ -145,8 +145,14 @@ export class VideoJobsService implements OnModuleInit {
     }
   }
 
-  private set(id: string, data: Prisma.VideoJobUpdateInput) {
-    return this.prisma.videoJob.update({ where: { id }, data });
+  /** async để lệnh luôn chạy: PrismaPromise chỉ gửi xuống DB khi có người gọi .then(). */
+  private async set(id: string, data: Prisma.VideoJobUpdateInput) {
+    return await this.prisma.videoJob.update({ where: { id }, data });
+  }
+
+  /** Cập nhật phần trăm giữa chừng, không chặn tiến trình; lỗi chỉ ghi log. */
+  private async tick(id: string, progress: number) {
+    try { await this.set(id, { progress }); } catch (e) { this.logger.warn(`Không ghi được tiến độ ${id}: ${e}`); }
   }
 
   /** Chạy một job: lập spec (nếu chưa có) → render MP4. */
@@ -193,7 +199,7 @@ export class VideoJobsService implements OnModuleInit {
       p.stdout.on('data', (b: Buffer) => {
         for (const line of b.toString().split(/\r?\n/)) {
           const m = line.match(/^progress (\d+) (\d+)/);
-          if (m) void this.set(id, { progress: 10 + Math.floor((+m[1] / +m[2]) * 9) });
+          if (m) void this.tick(id, 10 + Math.floor((+m[1] / +m[2]) * 9));
         }
       });
       p.on('error', (e) => { this.logger.warn(`Vệ tinh lỗi: ${e.message}`); ok(undefined); });
@@ -216,7 +222,7 @@ export class VideoJobsService implements OnModuleInit {
           const m = line.match(/^progress (\d+) (\d+)/);
           if (m) {
             const pct = 20 + Math.floor((+m[1] / +m[2]) * 79);
-            if (pct - last >= 3) { last = pct; void this.set(id, { progress: pct }); }
+            if (pct - last >= 3) { last = pct; void this.tick(id, pct); }
           }
           const e = line.match(/^error (.+)/);
           if (e) err = e[1];
