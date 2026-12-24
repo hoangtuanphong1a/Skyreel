@@ -41,7 +41,7 @@ export class VideoJobsController {
   @Get('status')
   @ApiOperation({ summary: 'Agent AI có bật không, số dư credit' })
   async status(@Req() req: AuthRequest) {
-    return { agentAi: this.agents.claudeEnabled(), credits: await this.credits.balance(req.user.id) };
+    return { agentAi: this.agents.claudeEnabled(), credits: await this.credits.balance(req.user.id), unlimited: await this.credits.unlimited(req.user.id) };
   }
 
   @Get(':id')

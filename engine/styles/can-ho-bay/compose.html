@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<!--
+  Kiểu video "can-ho-bay" (căn hộ, dọc 1080x1920): một cú máy liền.
+  Vệ tinh bay xuống → lao vào ảnh phối cảnh (tên dự án nằm SAU toà nhà) → đẩy xuyên qua từng phòng → khung giá.
+  Không thẻ, không khung viền: ảnh luôn tràn khung, chuyển cảnh bằng chuyển động camera (đẩy xuyên + nhoè).
+  Đọc window.SPEC do render.mjs gán; tua bằng window.seek(t), window.END là độ dài.
+  Học cách làm từ research/huong-moi/PHAN-TICH.md (không dùng lại hình của mẫu).
+-->
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:1080px; height:1920px; overflow:hidden; background:#02030f; }
+  canvas { position:absolute; inset:0; }
+  .hide { display:none; }
+</style></head>
+<body>
+<canvas id="cv" width="1080" height="1920"></canvas>
+<div id="imgs" class="hide"></div>
+<script>
+  const SPEC = window.SPEC
+  const W = 1080, H = 1920
+  const FONT = '"Be Vietnam Pro", sans-serif'
+  const SKY = '#90e0ef', CYAN = '#00b4d8'
+
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+  const prog = (t, a, b) => clamp((t - a) / (b - a))
+  const ease = (p) => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2
+  const out = (p) => 1 - Math.pow(1 - p, 3)
+  const smooth = (p) => p * p * (3 - 2 * p)
+  /** Camera trôi gần như đều tay, chỉ mềm ở hai đầu. */
+  const glide = (p) => 0.8 * p + 0.2 * smooth(p)
+
+  const box = document.getElementById('imgs')
+  const img = (src) => { if (!src) return null; const i = new Image(); i.src = src; box.appendChild(i); return i }
+  const layer = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c }
+
+  // ---- dựng danh sách cảnh ----
+  const still = SPEC.place?.stills?.levels?.length ? SPEC.place.stills : null
+  const shots = [] // { id, dur, draw(ctx, lt, dur, push) }
+  const X = 0.7 // thời gian đẩy xuyên giữa hai cảnh (hai cảnh chồng nhau)
+
+  let LV = []
+  if (still) {
+    LV = still.levels.map((l) => ({ z: l.z, im: img(l.img), soft: null })).sort((a, b) => a.z - b.z)
+    const dur = (still.dur || 6) + 0.6
+    shots.push({ id: 'sat', dur, draw: drawSat })
+  }
+  const hero = SPEC.hero?.img ? { im: img(SPEC.hero.img), fg: img(SPEC.hero.fg), dep: img(SPEC.hero.depth) } : null
+  if (hero) shots.push({ id: 'hero', dur: 4.6, draw: drawHero })
+  const rooms = (SPEC.rooms || []).filter((r) => r.img).map((r) => ({ ...r, im: img(r.img), dep: img(r.depth) }))
+  rooms.forEach((r, i) => shots.push({ id: 'room' + i, dur: 2.9, draw: (g, lt, d, push) => drawRoom(g, lt, d, push, r, i) }))
+  if (SPEC.price?.value) shots.push({ id: 'end', dur: 3.8, draw: drawEnd })
+
+  let cur = 0
+  for (const s of shots) { s.a = cur; s.b = cur + s.dur; s.cv = layer(); cur += s.dur - X }
+  const END = cur + X
+  window.END = END
+  document.fonts.load(`800 100px ${FONT}`)
+  document.fonts.load(`600 40px ${FONT}`)
+
+  // ---- vẽ ảnh phủ khung theo camera {cx, cy, z} (toạ độ 0..1 của ảnh) ----
+  function cover(g, im, cx, cy, z) {
+    if (!im || !im.naturalWidth) return null
+    const iw = im.naturalWidth, ih = im.naturalHeight
+    const s = Math.max(W / iw, H / ih) * z
+    const w = iw * s, h = ih * s
+    // giữ ảnh luôn phủ kín khung
+    let x = W / 2 - cx * w, y = H / 2 - cy * h
+    x = clamp(x, W - w, 0); y = clamp(y, H - h, 0)
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'
+    g.drawImage(im, x, y, w, h)
+    return { x, y, w, h }
+  }
+  const lerp = (a, b, p) => a + (b - a) * p
+
+  // ---- 2.5D: ảnh + bản đồ chiều sâu (trắng = gần). Camera tiến (dolly) thì vật gần phóng nhanh hơn vật xa,
+  // camera dịch ngang (shift) thì vật gần trôi nhiều hơn. Tìm điểm ảnh nguồn bằng lặp điểm bất động (kiểu parallax occlusion). ----
+  const glc = layer()
+  const gl = glc.getContext('webgl', { premultipliedAlpha: true, preserveDrawingBuffer: true })
+  let prog25 = null
+  const tex = new Map()
+  function glInit() {
+    const vs = 'attribute vec2 p; varying vec2 v; void main(){ v = p * 0.5 + 0.5; v.y = 1.0 - v.y; gl_Position = vec4(p, 0.0, 1.0); }'
+    const fs = `precision highp float; varying vec2 v;
+      uniform sampler2D img, dep; uniform vec2 off, size, focus, shift; uniform float dolly;
+      void main(){
+        vec2 uv0 = (v * vec2(${W}.0, ${H}.0) - off) / size;
+        vec2 uv = uv0;
+        for (int i = 0; i < 10; i++) {
+          float d = texture2D(dep, clamp(uv, 0.0, 1.0)).r;
+          uv = focus + (uv0 - focus) / (1.0 + dolly * d) - shift * d;
+        }
+        gl_FragColor = texture2D(img, clamp(uv, 0.001, 0.999));
+      }`
+    const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o }
+    prog25 = gl.createProgram()
+    gl.attachShader(prog25, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog25, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(prog25)
+    gl.useProgram(prog25)
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
+    const loc = gl.getAttribLocation(prog25, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+    gl.uniform1i(gl.getUniformLocation(prog25, 'img'), 0); gl.uniform1i(gl.getUniformLocation(prog25, 'dep'), 1)
+  }
+  function texOf(im) {
+    if (tex.has(im)) return tex.get(im)
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im)
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+    tex.set(im, t); return t
+  }
+  /** Vẽ ảnh 2.5D phủ khung. c: {cx, cy, z, dolly, sx, sy}. Không có bản đồ chiều sâu thì vẽ phẳng. Trả về hình chữ nhật ảnh (chưa tính parallax). */
+  function deep(g, im, dep, c) {
+    if (!gl || !dep || !dep.naturalWidth) return cover(g, im, c.cx, c.cy, c.z * (1 + (c.dolly || 0) * 0.5))
+    if (!im || !im.naturalWidth) return null
+    if (!prog25) glInit()
+    const iw = im.naturalWidth, ih = im.naturalHeight
+    const s = Math.max(W / iw, H / ih) * c.z, w = iw * s, h = ih * s
+    const x = clamp(W / 2 - c.cx * w, W - w, 0), y = clamp(H / 2 - c.cy * h, H - h, 0)
+    gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texOf(im))
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texOf(dep))
+    const u = (n) => gl.getUniformLocation(prog25, n)
+    gl.uniform2f(u('off'), x, y); gl.uniform2f(u('size'), w, h)
+    gl.uniform2f(u('focus'), (W / 2 - x) / w, (H / 2 - y) / h)
+    gl.uniform2f(u('shift'), c.sx || 0, c.sy || 0); gl.uniform1f(u('dolly'), c.dolly || 0)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    g.drawImage(glc, 0, 0)
+    return { x, y, w, h }
+  }
+  const cam = (from, to, p) => ({ cx: lerp(from.cx, to.cx, p), cy: lerp(from.cy, to.cy, p), z: lerp(from.z, to.z, p) })
+
+  function text(g, s, x, y, { size = 60, weight = 700, color = '#fff', align = 'left', alpha = 1, track = 0, shadow = true } = {}) {
+    if (!s || alpha <= 0) return
+    g.save()
+    g.globalAlpha *= alpha
+    g.font = `${weight} ${size}px ${FONT}`
+    g.textAlign = align; g.textBaseline = 'alphabetic'
+    if (track) g.letterSpacing = `${track}px`
+    if (shadow) { g.shadowColor = 'rgba(2,3,15,.55)'; g.shadowBlur = size * 0.35; g.shadowOffsetY = size * 0.06 }
+    g.fillStyle = color
+    g.fillText(s, x, y)
+    g.restore()
+  }
+  /** Tự thu cỡ chữ cho vừa bề ngang. */
+  function fit(g, s, max, size, weight = 800, track = 0) {
+    g.save(); g.font = `${weight} ${size}px ${FONT}`; g.letterSpacing = `${track}px`
+    const w = g.measureText(s).width; g.restore()
+    return w > max ? size * max / w : size
+  }
+  function shade(g, y0, y1, a, dir = 1) {
+    const gr = g.createLinearGradient(0, y0, 0, y1)
+    gr.addColorStop(0, `rgba(2,3,15,${dir > 0 ? 0 : a})`); gr.addColorStop(1, `rgba(2,3,15,${dir > 0 ? a : 0})`)
+    g.fillStyle = gr; g.fillRect(0, Math.min(y0, y1), W, Math.abs(y1 - y0))
+  }
+
+  // ---- vệ tinh: ghép kim tự tháp ảnh tĩnh (giống can-ho, đã được user duyệt) ----
+  function feathered(im) {
+    const c = document.createElement('canvas'), w = im.naturalWidth, h = im.naturalHeight
+    c.width = w; c.height = h
+    const g = c.getContext('2d')
+    g.drawImage(im, 0, 0)
+    g.globalCompositeOperation = 'destination-in'
+    const f = Math.round(Math.min(w, h) * 0.12)
+    const lin = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, '#000'); return gr }
+    for (const [gr, r] of [[lin(0, 0, f, 0), [0, 0, f, h]], [lin(w, 0, w - f, 0), [w - f, 0, f, h]], [lin(0, 0, 0, f), [0, 0, w, f]], [lin(0, h, 0, h - f), [0, h - f, w, f]]]) {
+      g.fillStyle = gr; g.fillRect(...r)
+    }
+    return c
+  }
+  function stills(g, z) {
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'
+    g.fillStyle = '#05070d'; g.fillRect(0, 0, W, H)
+    const ready = LV.filter((l) => l.im.complete && l.im.naturalWidth)
+    if (!ready.length) return
+    let base = 0
+    ready.forEach((l, i) => { if (l.z <= z) base = i })
+    ready.forEach((l, i) => {
+      if (i < base) return
+      const k = Math.pow(2, z - l.z), w = W * k, h = H * k, x = W / 2 - w / 2, y = H / 2 - h / 2
+      if (i === base) { g.drawImage(l.im, x, y, w, h); return }
+      if (k < 0.04) return
+      if (!l.soft) l.soft = feathered(l.im)
+      const hard = clamp((k - 0.8) / 0.2)
+      g.globalAlpha = 1; g.drawImage(l.soft, x, y, w, h)
+      if (hard > 0) { g.globalAlpha = hard; g.drawImage(l.im, x, y, w, h); g.globalAlpha = 1 }
+    })
+  }
+  function drawSat(g, lt, dur, push) {
+    const land = (still.dur || 6) * (still.landAt ?? 0.82)
+    const z0 = still.zStart ?? LV[0].z, z1 = still.zEnd ?? LV[LV.length - 1].z
+    let z = lt < land ? z0 + (z1 - z0) * ease(clamp(lt / land)) : z1 + (lt - land) * 0.06
+    z += push * push * 1.2 // lúc đẩy xuyên sang phối cảnh: lao tiếp xuống
+    stills(g, z)
+    shade(g, H - 900, H, 0.85)
+    // ghim vị trí
+    const pin = prog(lt, land - 0.3, land + 0.3) * (1 - push)
+    if (pin > 0) {
+      const rp = (lt * 1.2) % 1
+      g.save()
+      g.strokeStyle = CYAN; g.lineWidth = 4
+      g.beginPath(); g.arc(W / 2, H / 2, 60 * (0.6 + rp * 1.4), 0, Math.PI * 2); g.globalAlpha = pin * (1 - rp); g.stroke()
+      g.globalAlpha = pin; g.fillStyle = CYAN
+      g.beginPath(); g.arc(W / 2, H / 2, 16, 0, Math.PI * 2); g.fill()
+      g.restore()
+    }
+    const l = out(prog(lt, land - 0.1, land + 0.6)) * (1 - push)
+    const dy = (1 - l) * 40
+    text(g, SPEC.place?.label, 60, 1290 + dy, { size: 38, weight: 600, color: SKY, alpha: l })
+    text(g, SPEC.title?.[0], 60, 1400 + dy, { size: fit(g, SPEC.title?.[0] || '', 960, 104), weight: 800, alpha: l })
+    text(g, SPEC.place?.note, 60, 1480 + dy, { size: 36, weight: 500, color: 'rgba(255,255,255,.85)', alpha: l })
+    text(g, SPEC.place?.credit || 'Ảnh vệ tinh: Esri, Maxar, Earthstar Geographics', W - 30, H - 26, { size: 18, weight: 500, color: 'rgba(255,255,255,.5)', align: 'right', alpha: 1 - push, shadow: false })
+  }
+
+  // ---- phối cảnh: tên dự án nằm sau toà nhà ----
+  function drawHero(g, lt, dur, push) {
+    const p = glide(prog(lt, 0, dur))
+    // từ trên cao hạ dần và tiến về toà tháp: nhìn xuống (cy lớn) rồi ngẩng lên, vật gần trôi nhanh hơn vật xa
+    const c = { cx: lerp(0.4, 0.47, p), cy: lerp(0.62, 0.4, p), z: 1.0, dolly: lerp(0, 1.2, p) + push * push * 2.0, sx: lerp(0.08, -0.06, p), sy: lerp(-0.08, 0.02, p) }
+    const r = deep(g, hero.im, hero.dep, c)
+    if (!r) return
+    shade(g, 0, 520, 0.45, -1)
+    // chữ lớn ở vùng trời, trồi lên chậm; toà nhà (ảnh tách nền) vẽ đè lên trên
+    const name = (SPEC.title?.[0] || '').toUpperCase()
+    const k = out(prog(lt, 0.5, 1.6))
+    const size = fit(g, name, 1040, 340, 800, 4)
+    const ty = r.y + r.h * (SPEC.hero?.textY ?? 0.13) + (1 - k) * 120
+    text(g, name, W / 2, ty, { size, weight: 800, align: 'center', alpha: k, track: 4, shadow: false, color: 'rgba(255,255,255,.96)' })
+    if (hero.fg && hero.fg.naturalWidth) deep(g, hero.fg, hero.dep, c)
+    shade(g, H - 700, H, 0.8)
+    const s = out(prog(lt, 1.2, 2.0)) * (1 - push)
+    text(g, SPEC.title?.[1], 60, 1650 + (1 - s) * 30, { size: 64, weight: 700, alpha: s })
+    text(g, SPEC.hero?.lines?.filter(Boolean).join(', '), 60, 1730 + (1 - s) * 30, { size: 38, weight: 500, color: SKY, alpha: s })
+  }
+
+  // ---- từng phòng: camera lướt ngang, tên phòng to ở dưới ----
+  function drawRoom(g, lt, dur, push, room, i) {
+    const p = glide(prog(lt, 0, dur))
+    const dir = i % 2 ? -1 : 1
+    // bước vào phòng: tiến sâu + lia ngang, đồ gần trôi qua nhanh
+    const c = { cx: lerp(0.5 - 0.1 * dir, 0.5 + 0.1 * dir, p), cy: 0.5, z: 1.0, dolly: lerp(0, 1.6, p) + push * push * 2.2, sx: lerp(-0.14, 0.14, p) * dir, sy: lerp(0.03, -0.03, p) }
+    deep(g, room.im, room.dep, c)
+    shade(g, H - 760, H, 0.85)
+    const k = out(prog(lt, X * 0.6, X + 0.5)) * (1 - push)
+    // chữ trôi ngược hướng camera một chút (cảm giác có chiều sâu)
+    const dx = -dir * 30 * p
+    text(g, `${String(i + 1).padStart(2, '0')} / ${String(rooms.length).padStart(2, '0')}`, 60 + dx, 1560 + (1 - k) * 30, { size: 36, weight: 600, color: SKY, alpha: k, track: 2 })
+    text(g, room.name, 60 + dx, 1680 + (1 - k) * 40, { size: fit(g, room.name, 960, 112), weight: 800, alpha: k })
+  }
+
+  // ---- kết: giá to, thông số dạng dòng chữ, nền là phối cảnh nhoè tối ----
+  function drawEnd(g, lt, dur) {
+    const bg = hero?.im || rooms[rooms.length - 1]?.im
+    g.save(); g.filter = 'blur(26px) brightness(.45)'
+    cover(g, bg, 0.52, 0.5, 1.25 + 0.05 * prog(lt, 0, dur))
+    g.restore()
+    const pr = SPEC.price
+    const k = (d) => out(prog(lt, 0.3 + d, 1.0 + d))
+    text(g, pr.code, 60, 560 + (1 - k(0)) * 30, { size: 40, weight: 600, color: SKY, alpha: k(0) })
+    text(g, pr.label || 'Giá bán', 60, 680 + (1 - k(0.1)) * 30, { size: 44, weight: 500, color: 'rgba(255,255,255,.8)', alpha: k(0.1) })
+    const v = `${pr.value} ${pr.unit || ''}`.trim()
+    text(g, v, 52, 940 + (1 - k(0.2)) * 50, { size: fit(g, v, 980, 300), weight: 800, alpha: k(0.2) })
+    ;(SPEC.specs || []).slice(0, 5).forEach(([a, b], j) => {
+      const q = k(0.45 + j * 0.12)
+      text(g, a, 60, 1140 + j * 92 + (1 - q) * 20, { size: 36, weight: 500, color: SKY, alpha: q })
+      text(g, b, W - 60, 1140 + j * 92 + (1 - q) * 20, { size: 44, weight: 700, align: 'right', alpha: q })
+    })
+    text(g, 'SkyReel', W / 2, H - 90, { size: 34, weight: 700, align: 'center', alpha: k(1.0), color: 'rgba(255,255,255,.7)' })
+  }
+
+  // ---- ghép: mỗi cảnh vẽ vào lớp riêng; lúc chuyển, cảnh cũ lao tới + nhoè + mờ, cảnh mới thu từ to về + rõ dần ----
+  const main = document.getElementById('cv').getContext('2d')
+  window.seek = function (t) {
+    main.fillStyle = '#02030f'; main.fillRect(0, 0, W, H)
+    for (const s of shots) {
+      if (t < s.a || t > s.b) continue
+      const lt = t - s.a
+      const push = s === shots[shots.length - 1] ? 0 : prog(t, s.b - X, s.b) // đang rời cảnh
+      const enter = s === shots[0] ? 1 : prog(t, s.a, s.a + X) // đang vào cảnh
+      const g = s.cv.getContext('2d')
+      g.clearRect(0, 0, W, H)
+      g.save()
+      if (enter < 1) { // vào: thu từ 1.3 về 1 quanh tâm khung
+        const z = 1.3 - 0.3 * out(enter)
+        g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2)
+      }
+      s.draw(g, lt, s.dur, push)
+      g.restore()
+      const al = Math.min(smooth(enter), 1 - smooth(prog(push, 0.35, 1)))
+      const bl = Math.max((1 - enter) * 16, push * push * 18)
+      main.save()
+      main.globalAlpha = al
+      if (bl > 0.3) main.filter = `blur(${bl.toFixed(1)}px)`
+      main.drawImage(s.cv, 0, 0)
+      main.restore()
+    }
+  }
+</script>
+</body></html>

@@ -33,3 +33,6 @@ engine/**/frames/
 # mẫu chạy thử dùng dữ liệu tờ rơi của người quen: chỉ giữ ở máy
 engine/samples/
 server/storage/
+
+# Engine nhị phân tải về (Real-ESRGAN...), không đẩy lên repo
+engine/bin/

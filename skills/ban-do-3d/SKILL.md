@@ -1,0 +1,100 @@
+---
+name: ban-do-3d
+description: Quy trình trọn vẹn làm video dọc từ bản đồ vệ tinh cho dự án bất động sản, từ xin thông tin, chọn kiểu, tải dữ liệu, dựng thành phố và nhà 3D, giọng đọc tới giao file. Dùng khi người dùng muốn video vị trí dự án, video vệ tinh, bản đồ 3D, bay từ vệ tinh xuống khu đất, hoặc muốn thêm kiểu bản đồ mới.
+---
+
+# Video bản đồ vệ tinh
+
+Kết quả: MP4 1080x1920, khoảng 60 giây, có giọng đọc. Mẫu chạy được và đã được user khen: `engine/samples/savila/`. Nghiên cứu đầy đủ (nguồn ảnh, luật, kiểu): `research/ban-do-ve-tinh/NGHIEN-CUU.md`.
+
+## 1. Xin thông tin thật, chưa làm video vội
+
+User muốn dùng dự án có thật và không muốn các video lặp nhau. Thiếu mục bắt buộc thì hỏi, không tự bịa.
+
+Bắt buộc:
+- Tên dự án, ghim bản đồ đúng khu đất.
+- Số liệu được phép nói: số căn, số tầng, diện tích, giá kèm ngày, bàn giao, pháp lý. Mỗi số ghi rõ nguồn. Không lấy số từ video của người khác.
+- Xác nhận được dùng hình và logo cho quảng cáo.
+
+Cần để nhà trông thật: 3 đến 5 phối cảnh nhiều góc, mặt bằng tầng. Đất nền thì cần mặt bằng 1/500 và bảng hàng. Có flycam thì xin luôn.
+
+## 2. Chọn kiểu
+
+| Kiểu | Hợp với | Tình trạng |
+|---|---|---|
+| 1. Bay xuống thành phố 3D | Căn hộ, nhà phố trong đô thị | Có code, mẫu `savila` |
+| 2. Dòng thời gian cùng một chỗ | Khu đang lên | Đã thử ảnh tĩnh, chưa có code |
+| 3. Vòng 5, 10, 15 phút | Căn hộ gia đình | Chưa thử |
+| 4. Bám tuyến cao tốc, metro | Đất ven, gần sân bay | Chưa thử |
+| 5. Địa hình núi, hồ, biển | Nghỉ dưỡng | Đã thử ảnh tĩnh, chưa có code |
+| 6. Sa bàn trắng, khu đất nổi màu | Cao cấp, tối giản | Chưa thử |
+| 7. Phân lô sáng theo giá | Đất nền, biệt thự | Chưa thử |
+| 8. Thành phố đêm | Trung tâm, ven sông | Có một đoạn trong `savila` |
+| 9. Vệ tinh nối flycam hoặc phối cảnh | Dự án đã có hình thật | Chưa thử |
+
+Chọn theo điểm mạnh nhất của dự án. Hai video liền nhau phải khác ít nhất ba thứ: kiểu chính, cảnh mở đầu, bảng màu, cách máy quay đi, câu mở lời. Ghi lựa chọn vào `docs/NHAT-KY.md` để lần sau tránh trùng.
+
+Kiểu "chưa có code" thì phải viết thêm vào `engine/styles/`, và nói trước với user là kiểu mới.
+
+## 3. Nguồn ảnh
+
+- Dùng: Copernicus Sentinel-2 (10 m, có ảnh cũ từ 2017), Copernicus DEM 30 m cho độ cao, Overture Maps cho nhà, đường, sông. Flycam của dự án nếu có quyền.
+- Không dùng Google Earth, Earth Studio, Google 3D Tiles cho video bán bất động sản: điều khoản của Google không cho.
+- Esri và Mapbox: điều khoản không nói rõ cho video quảng cáo. Chưa hỏi được thì không dùng cho video giao khách. `engine/satellite.mjs` lấy ảnh Esri nên cũng theo luật này.
+- Dòng ghi nguồn (`source` trong spec): "Contains modified Copernicus Sentinel data <năm ảnh> · © OpenStreetMap contributors, Overture Maps · Toà nhà: mô hình minh hoạ".
+
+## 4. Các bước dựng (kiểu 1)
+
+Mỗi dự án một thư mục `engine/samples/<tên>/`.
+
+```bash
+pip install pyarrow shapely rasterio networkx pillow requests numpy soundfile
+python engine/ban-do.py engine/samples/<tên>        # cần ban-do.json; ra du-lieu.js, ve-tinh.jpg, số km
+python engine/am-thanh.py engine/samples/<tên>      # cần loi-doc.json và spec.json tối thiểu {"style":"ban-do-3d","fps":30}
+# điền spec.json: máy quay, nhãn, chữ, bảng giá
+python engine/hieu-ung.py engine/samples/<tên>      # tiếng gió, tiếng bật
+node engine/anh-tinh.mjs --spec engine/samples/<tên>/spec.json --out <thư mục tạm> 3 sala.2 len.1+2 33.5
+node engine/render.mjs --spec engine/samples/<tên>/spec.json --out engine/samples/<tên>/<tên>-v1.mp4
+```
+
+1. **Dữ liệu.** `ban-do.json` theo mẫu `savila`. Ô ảnh phải đúng vùng: TP.HCM là `48/P/XS`, Đà Lạt là `49/P/BP`. Xem `ve-tinh.jpg` có mây che khu đất không.
+2. **Lời đọc.** Theo skill `giong-doc`, mặc định `Adam bựa`.
+3. **spec.json.** Cú pháp ở đầu `engine/styles/ban-do-3d/compose.html`. Đặt mốc theo lời (`"len.2+1.4"`) để đổi giọng thì hình tự khớp.
+4. **Toà nhà.** Code hiện chỉ có dáng Savila (đế 3 tầng, một tầng vườn, hai tháp 7 tầng). Dự án khác thì sửa phần "toà nhà của dự án" trong `compose.html` theo phối cảnh.
+5. **Tiếng.** Chạy lại `am-thanh.py` thì chạy lại `hieu-ung.py` đúng một lần.
+6. **Duyệt ảnh tĩnh** bằng `anh-tinh.mjs`, ít nhất một mốc mỗi đoạn. Soi: nhãn bị cắt mép, chữ đè nhau, nhà ra ngoài khung, mây, màu đêm. Dự án mới thì gửi user duyệt dáng nhà và màu trước khi render.
+7. **Render.** Không có card đồ hoạ thì khoảng 1 đến 1,5 khung mỗi giây với 3 phần chạy song song. Chia bằng `--from/--to`, mỗi phần một `--out`, rồi ghép bằng ffmpeg.
+8. **Kiểm file cuối:** độ dài, đủ khung, không có đoạn đứng hình, không giật ở chỗ ghép, máy nghe lại lời đọc.
+
+## Nhịp của mẫu Savila
+
+Vệ tinh toàn thành phố, vùng tô sáng có tên, khu đất sáng lên, toà nhà mọc, đường vào trung tâm, cảnh đêm nói số căn, nhấc tầng khoe tiện ích, bảng giá, câu hỏi kết. Máy quay luôn trôi, không cắt cảnh. Đây là nhịp của kiểu 1, đừng chép nguyên cho mọi dự án.
+
+## Làm nhà trông thật
+
+So khung hình video mẫu với Savila v1, mẫu hơn ở năm điểm. Bản sau phải làm:
+
+1. Mặt tiền không đều: trụ đứng, ban công thụt vào, góc bo, mảng vật liệu khác nhau. Dựng theo phối cảnh, đừng lặp một ô cửa.
+2. Vật liệu: kính sẫm phản chiếu trời, tường có vân. Không dùng màu phẳng.
+3. Đèn đêm: bật lác đác, mỗi phòng sáng khác nhau, có đèn đường hắt xuống. Savila v1 bật quá nhiều và mặt đường bị cam.
+4. Bóng mềm ở chân nhà và gầm ban công, màu chung trầm hơn.
+5. Cây có tán lá và nhiều sắc xanh, nhà xung quanh có gờ mái.
+
+Có phối cảnh thật thì chèn vào đoạn khoe toà nhà và tiện ích. Luật "không vẽ nhà bằng code" của `video-bds` được miễn cho skill này (user duyệt 2026-12-24).
+
+## Lỗi đã gặp
+
+- Mặt đất đè lên nhà: vật liệu mặt đất để `transparent: false` với CustomBlending.
+- Trang treo khi vẽ mặt đất: làm nhoè canvas một lần cho cả lớp, đừng làm từng nét.
+- `rasterio` lỗi chứng chỉ khi đọc ảnh từ mạng: tải `TCI.tif` về trước rồi dùng `"file"` trong `ban-do.json`.
+- Kiểu 2: ảnh cũ có thể thiếu một góc do vệ tinh chụp lệch dải, và màu hai năm khác nhau. Chọn ảnh phủ kín, cùng mùa, rồi cân màu.
+- Kiểu 5: phóng độ cao khoảng 2 đến 4 lần là đẹp, quá tay thì núi thành gai nhọn.
+
+## Bắt buộc
+
+- Giữ dòng ghi nguồn và chữ "mô hình minh hoạ".
+- Cảnh thấy cả nước thì phải có Hoàng Sa và Trường Sa. An toàn nhất là mở đầu từ tầm tỉnh hoặc thành phố.
+- Quãng đường của `ban-do.py` không xét đường một chiều, chỉ nói "khoảng".
+- Giá tính ví dụ thì ghi rõ là ví dụ.
+- Dịch vụ tính phí (mua ảnh vệ tinh, clip AI): hỏi user trước.
+- Chưa chạy thử dựng hình kiểu này trên Windows. Lần đầu chạy thì ghi kết quả vào nhật ký.

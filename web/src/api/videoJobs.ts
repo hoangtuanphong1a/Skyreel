@@ -44,7 +44,7 @@ export function createJob(prompt: string, files: File[]): Promise<VideoJob> {
 
 export const getJob = (id: string) => api<VideoJob>(`/video-jobs/${encodeURIComponent(id)}`)
 export const listJobs = () => api<VideoJob[]>('/video-jobs')
-export const jobStatus = () => api<{ agentAi: boolean; credits: number }>('/video-jobs/status')
+export const jobStatus = () => api<{ agentAi: boolean; credits: number; unlimited?: boolean }>('/video-jobs/status')
 export const agentEdit = (id: string, instruction: string) =>
   api<VideoJob & { charged: number }>(`/video-jobs/${encodeURIComponent(id)}/agent-edit`, { method: 'POST', body: { instruction } })
 

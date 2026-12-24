@@ -17,7 +17,7 @@ export function VideoJobPage() {
   const [job, setJob] = useState<VideoJob | null>(null)
   const [err, setErr] = useState('')
   const [url, setUrl] = useState<string | null>(null)
-  const [agent, setAgent] = useState<{ agentAi: boolean; credits: number } | null>(null)
+  const [agent, setAgent] = useState<{ agentAi: boolean; credits: number; unlimited?: boolean } | null>(null)
   const [ask, setAsk] = useState('')
   const [asking, setAsking] = useState(false)
   const [note, setNote] = useState('')
@@ -119,7 +119,7 @@ export function VideoJobPage() {
             <section className="mt-8 rounded-xl bg-surface-2 p-5 shadow-[inset_0_0_0_1px_var(--border)]">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-sm font-semibold">{t('job.agentTitle')}</h2>
-                {agent?.agentAi && <span className="num text-xs text-fg-3">{t('job.credits', { n: agent.credits })}</span>}
+                {agent?.agentAi && <span className="num text-xs text-fg-3">{agent.unlimited ? t('credits.unlimited') : t('job.credits', { n: agent.credits })}</span>}
               </div>
               {agent?.agentAi ? (
                 <div className="mt-3 flex gap-2">

@@ -108,3 +108,17 @@ export async function apiBlob(path: string): Promise<Blob> {
   if (!res.ok) throw new ApiError(messageOf(null, res.status), res.status)
   return res.blob()
 }
+
+/** Như apiForm() nhưng phản hồi thành công là tệp nhị phân (vd. ảnh PNG); lỗi vẫn đọc từ JSON. */
+export async function apiFormBlob(path: string, form: FormData): Promise<Blob> {
+  const go = () => fetch(BASE + path, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: 'include', body: form })
+  let res: Response
+  try {
+    res = await go()
+    if (res.status === 401 && token && (await refresh())) res = await go()
+  } catch {
+    throw new ApiError(messageOf(null, 0), 0)
+  }
+  if (!res.ok) throw new ApiError(messageOf(await res.json().catch(() => null), res.status), res.status)
+  return res.blob()
+}

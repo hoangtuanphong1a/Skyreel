@@ -2,6 +2,103 @@
 
 Mỗi ngày một mục, mới nhất ở trên. Mỗi mục: đã thử gì, kết quả (đã chạy thật hay chỉ là giả định), bài học, sửa skill chỗ nào.
 
+## 2026-12-24 (chiều): nghiên cứu các kiểu bản đồ vệ tinh, viết lại skill ban-do-3d
+
+**User nhận xét:** đánh giá rất cao video Savila, muốn nhiều kiểu bản đồ vệ tinh khác nhau, nghiên cứu trước chứ chưa làm video. Sẽ xin dự án có thật để không bị lặp. Hỏi vì sao nhà trong video mẫu trông thật.
+
+**Đã làm:** viết lại `skills/ban-do-3d/SKILL.md` thành quy trình trọn vẹn (xin thông tin, chọn trong 9 kiểu, nguồn ảnh, các bước, làm nhà trông thật, lỗi đã gặp). Nghiên cứu ở `research/ban-do-ve-tinh/NGHIEN-CUU.md`. Thêm `engine/anh-tinh.mjs` để chụp ảnh tĩnh duyệt trước khi render; `render.mjs` chỉ thêm `export` cho hàm `chrome`.
+
+**Đã chạy thật:** `anh-tinh.mjs` với mẫu savila trên Linux. Ảnh tĩnh thử kiểu dòng thời gian (Thủ Thiêm 2019 và 2026) và địa hình (Đà Lạt). Các kiểu 3, 4, 6, 7, 9 mới là ý tưởng.
+
+**Bài học:** Google Earth không được dùng cho video quảng cáo bất động sản. Nhà của mẫu trông thật nhờ mặt tiền không đều, vật liệu, đèn đêm thưa, bóng mềm; muốn làm theo thì cần phối cảnh thật. Dòng ghi nguồn Sentinel phải là "Contains modified Copernicus Sentinel data <năm>"; video savila-v1 còn ghi kiểu cũ, sửa khi làm bản sau.
+
+## 2026-12-24 (trưa): thử kiểu bản đồ 3D theo mẫu "Skill auto làm âm thanh + video BĐS"
+
+**Đã làm:** kiểu mới `engine/styles/ban-do-3d/` (three.js, bay từ ảnh vệ tinh xuống thành phố 3D), `engine/ban-do.py` (tải nhà, đường, sông, ảnh vệ tinh, tính tuyến đường), `engine/hieu-ung.py` (tiếng gió, tiếng bật), skill `skills/ban-do-3d/SKILL.md`, mẫu `engine/samples/savila/` (savila-v1.mp4, 63,7 giây, 1080x1920). `render.mjs` thêm hai chỗ: đọc `spec.map` và chờ cảnh dựng xong.
+
+**Mẫu gốc:** 109 giây, có nhạc, máy không nhận ra lời đọc nào. Nhịp: vệ tinh, vùng tô sáng, toà nhà mọc, tuyến đường, cảnh đêm, bóc tầng, bảng giá, câu hỏi kết. Lấy ý nhịp này, hình và lời tự làm. Chọn dự án Savila giống mẫu để so trực tiếp.
+
+**Nguồn:** ảnh Copernicus Sentinel-2 (10 m), nhà và đường từ Overture Maps và OpenStreetMap (ODbL, phải ghi nguồn). Không dùng Esri. Số liệu Savila đối chiếu trên VnExpress, Tiền Phong, reb.vn: 2 tháp, 56 Sky Villa, 40 căn hộ thương mại, từ 184 triệu/m2, dự kiến bàn giao 9/2027. Bỏ các số chỉ có trong video mẫu (12 tầng, 274 m2, 50,4 tỷ).
+
+**Còn là phỏng đoán:** vị trí lô đất suy từ mô tả trên báo và từ video mẫu. Dáng toà nhà tự vẽ, không theo phối cảnh. Chiều cao nhiều nhà xung quanh là đoán theo diện tích. 4,2 km tới chợ Bến Thành không xét đường một chiều.
+
+**Đụng luật:** `video-bds` cấm vẽ nhà bằng code. Đây là bản thử theo mẫu user gửi, chờ user quyết có mở ngoại lệ không.
+
+**Đã chạy thật:** render 1.910 khung trên máy Linux của Claude, không có card đồ hoạ, khoảng 1 đến 1,5 khung mỗi giây khi chạy 3 phần song song. Chưa chạy trên Windows.
+
+**Bài học:** mặt đất phải để `transparent: false` với CustomBlending, nếu không sẽ vẽ đè lên nhà. Làm nhoè canvas một lần cho cả lớp, đừng làm từng nét. Nhãn trên bản đồ dễ đè tiêu đề, phải soi ảnh tĩnh từng đoạn trước khi render.
+
+## 2026-12-24 (sáng): skill quy-trinh-video
+
+**Đã làm:** đọc toàn bộ thread làm video trong project "skyreel" trên claude.ai, chép quy trình và lời nhắc chỉnh sửa vào `docs/QUY-TRINH-VIDEO-TU-CLAUDE-WEB.md`. Viết skill điều phối `skills/quy-trinh-video/SKILL.md`: các bước từ mổ xẻ mẫu, bản thử không tiếng, giọng, sửa theo nhận xét; bảng chọn đường làm (video-bds, isometric, giong-doc); bảng nhận xét thường gặp.
+
+**Kiểm:** cho một agent đọc skill và áp vào 2 tình huống (video mẫu bản đồ 3D, nhận xét "nhạc to, đoạn giữa dài"). Tìm ra 9 chỗ hổng; đã vá: xin dữ liệu thật cho video BĐS, hỏi khi nhận xét mơ hồ, lưu phiên bản spec, trộn lại không đọc lại giọng, dòng "nhạc to" và "dài dòng", bản đồ 3D chưa có đường làm, kiểm việc dở trên claude.ai. Chưa chạy skill trên việc thật.
+
+**Còn mở:** nhà khối 3D trên bản đồ có được phép không (đụng luật video-bds); môi trường Windows cho render và giọng.
+
+## 2026-12-23 (khuya, tiếp): đổi giọng đọc cho video giới thiệu skill (v2)
+
+**User chê v1:** giọng nữ thiếu năng lượng, ngắt quãng ở chỗ chuyển cảnh, có chữ không rõ. Phần hình và chuyển cảnh thì ưng. Muốn giọng trẻ, năng động.
+
+**Đã làm:** đổi từ Supertonic 3 sang VieNeu-TTS v3 Turbo (Apache 2.0, chạy trên máy), giọng nam "Adam bựa". Viết lại lời sôi nổi hơn. Mỗi đoạn đọc liền một hơi thay vì ghép từng câu, nghỉ giữa hai đoạn còn khoảng 0,3 giây. Nhạc nền nhanh hơn, có trống nhẹ. Thêm skill `skills/giong-doc/SKILL.md`. Video: `engine/samples/skill-bds/skill-bds-v2.mp4`, 89,8 giây.
+
+**Đã chạy thật:** so 12 giọng VieNeu và 2 giọng Edge (kiểu "trẻ trung" của ai-office). Máy nghe lại (faster-whisper large-v3-turbo) lời v2: sai 5/329 từ. Chỗ nghỉ dài nhất trong giọng khoảng 0,5 giây. Chưa có người nghe duyệt.
+
+**Bài học:** `vieneu` 3.9.0 hỏng với `tokenizers` 1.0, phải dùng bản dưới 1. Bảng Whisper small của sherpa-onnx cắt cụt câu dài, dùng faster-whisper và đưa mảng numpy vào. Dịch vụ Edge hay ngắt kết nối, phải thử lại.
+
+## 2026-12-23 (khuya, tiếp): video 90 giây giới thiệu skill, có giọng đọc
+
+**Đã làm:** `engine/samples/skill-bds/` (loi-doc.json, spec.json, giong.wav, tieng.wav, skill-bds-v1.mp4, 90,4 giây, 1080x1920). Tám đoạn nằm trên một sân khấu, máy quay đi theo con đường nối các bệ, không cắt cảnh. Ý "toà nhà mọc lên" và "từ trên cao vào trong nhà" học từ hai bản quay màn hình trong `docs/video`; hình tự vẽ.
+
+- `engine/am-thanh.py` (mới): đọc loi-doc.json, tạo giọng + nhạc nền tự tổng hợp, ghi mốc thời gian vào spec.json.
+- `engine/styles/isometric/compose.html`: thêm phụ đề, mốc thời gian theo lời đọc ("anh+1.5"), máy quay trôi liên tục, và các vật mới (ảnh, điện thoại, sách, robot, toà nhà mọc, cần cẩu, khu đất, căn hộ cắt mở, đoạn phim, bảng kịch bản, máy bay quay).
+- `engine/render.mjs`: thêm ghép tiếng khi spec có `audio` (tắt bằng `--mute 1`).
+
+**Đổi giọng (Vbee hoặc tự thu):** đặt file vào `giong/<id đoạn>-<số câu>.wav` cạnh loi-doc.json, chạy lại am-thanh.py rồi render. Hình tự khớp theo độ dài mới.
+
+**Đã chạy thật:** render 2.712 khung, chia 4 phần chạy song song, 3 phút 19 giây trên máy Linux của Claude. Đo YDIF: không có khung nào đứng yên. Cho máy nghe chữ (Whisper) nghe lại giọng: ra gần đúng toàn bộ lời. Chưa có người nghe duyệt, chưa chạy trên Windows.
+
+**Giấy phép:** giọng là Supertonic 3, mã MIT, model OpenRAIL-M. Mới đọc trong README, cần đọc LICENSE gốc của model trước khi dùng cho sản phẩm.
+
+## 2026-12-23 (khuya, tiếp): bản thử đầu tiên của kiểu isometric
+
+**Đã làm:** thêm kiểu `engine/styles/isometric/compose.html` (SVG tự vẽ, một sân khấu, máy quay di chuyển) và mẫu `engine/samples/vay-mua-nha/` (spec.json + vay-mua-nha-v1.mp4, 31 giây, 1080x1920, không tiếng). `render.mjs` giữ nguyên. Cú pháp spec ghi ở đầu compose.html. Font Be Vietnam Pro nằm sẵn trong `fonts/`, không cần mạng.
+
+**Đã chạy thật:** render 930 khung hết 2 phút 47 giây trên máy Linux của Claude, soi ảnh tĩnh các cảnh. Chưa chạy trên máy Windows này.
+
+**Số liệu:** vay 2 tỷ, 20 năm, 10%/năm cố định, gốc trả đều. Tháng đầu 25 triệu (lãi 16,67 + gốc 8,33); tổng lãi 2.008 triệu; trả sớm 200 triệu ngay từ đầu còn 1.627,5 triệu, bớt 381 triệu, hết nợ sau 18 năm. Chưa tính phí trả nợ trước hạn. Lãi 10% là giả định, chọn theo tin tháng 8/2026 (DKRA: 10,9%/năm ở 11 ngân hàng).
+
+**Bài học:** bệ phía trước dễ đè lên vật đứng trên nó, phải chỉnh `order`. Dòng xu đi qua toà nhà thì tăng `hop` cho xu bay qua mái.
+
+## 2026-12-23 (khuya, tiếp): phân tích mẫu isometric học hệ điều hành
+
+**Đã làm:** mổ xẻ video mẫu user gửi, ghi ở [research/hoc-he-dieu-hanh-3d/PHAN-TICH.md](../research/hoc-he-dieu-hanh-3d/PHAN-TICH.md). Chưa dựng video nào.
+
+**Kết quả đã kiểm:** mẫu là quay màn hình trang web, hình là SVG isometric (0 canvas), không phải 3D thật. Đề xuất thêm kiểu `isometric` vào engine, chưa viết.
+
+**Bài học:** `drawtext` của ffmpeg bản này sập vì thiếu cấu hình font. faster-whisper đọc file bị lỗi `metadata_errors`, nạp WAV bằng numpy rồi truyền mảng vào thì chạy.
+
+## 2026-12-23 (tối muộn): tool làm nét ảnh
+
+**Đã làm:** tool lẻ đầu tiên tính credit, theo thiết kế `docs/superpowers/specs/2026-12-23-tool-lam-net-anh-design.md` và kế hoạch `docs/superpowers/plans/2026-12-23-tool-lam-net-anh.md`.
+- Engine Real-ESRGAN bản gốc xinntao tải vào `engine/bin/realesrgan/` (gitignore `engine/bin/`), kèm `licenses/Real-ESRGAN-LICENSE.txt`.
+- Server: module `server/src/modules/tools/` với `GET /tools/upscale/quote` và `POST /tools/upscale` (trả PNG). Mỗi lúc một engine chạy, kiểm tra credit lại trong hàng đợi, chỉ trừ khi thành công (`updateMany` có điều kiện, sổ `CreditTx` reason `tool:upscale`).
+- Web: trang `/cong-cu/lam-net` (mục nav Công cụ), so sánh trước/sau bằng thanh kéo, Tải về PNG, Lưu vào Tệp bản JPEG nén ≤ 3840 px.
+- Ghi chú nghiên cứu framework edit video và 13 ý tưởng tool: `docs/CONG-CU-EDIT-VIDEO-WEB.md`.
+
+**Đã chạy thật:** server test 31/31, web test 174/174 (chạy `--maxWorkers=2`; chạy song song mặc định thì 19 test timeout do máy quá tải), tsc sạch cả hai. Qua API: tài khoản 0 credit bị 402, ảnh hỏng bị 400 không trừ, ảnh phòng khách 170×86 ra PNG 680×344 trong khoảng 10,7 s và trừ đúng 1 credit. Trên giao diện (Playwright, tab riêng): làm nét, so sánh, số dư giảm, dòng kích thước đúng. Credit thử cộng tay 3 cho tài khoản mẫu local (sổ ghi `admin:local-test`).
+
+**Chưa kiểm:** nút Lưu vào Tệp với dự án thật (tài khoản mẫu chưa có dự án nên nút đúng là đang khoá); chạy trên Linux/production.
+
+
+## 2026-12-23 (khuya): dựng thử bản ghép vệ tinh + Kling
+
+**Đã làm:** engine/samples/ghep/ghep-v1.mp4 (không đẩy lên repo): cảnh vệ tinh Peninsula, chuyển cảnh đẩy xuyên tự viết (zoomin của ffmpeg phóng vào chấm ghim làm khung phủ xanh), chuỗi clip Kling của user, chữ PENINSULA nằm sau tháp (mask rembg isnet từng khung) trong 2,7 s đầu, khung giá trên nền sảnh làm mờ. Kèm style thử engine/styles/can-ho-bay (2.5D bằng Depth Anything V2), phân tích hướng mới ở research/huong-moi/PHAN-TICH.md.
+
+**Kết quả:** chỉ soi ảnh từng đoạn, chưa có giọng. User dừng việc dựng video: tập nghiên cứu trước, không vội.
+
+**Bài học:** mask tháp kính bị nhòe khi máy quay lại gần, chữ sau tháp chỉ giữ được lúc tháp còn xa. ffmpeg bản này không nhận `-vsync`, dùng `-fps_mode passthrough`.
+
 ## 2026-12-23 (tối): khoanh phòng, cửa sổ sửa video, sửa lỗi kẹt 20%
 
 **Đã làm:**

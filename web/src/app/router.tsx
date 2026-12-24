@@ -8,6 +8,7 @@ import { HomePage } from '../pages/HomePage'
 import { ProjectsPage } from '../pages/ProjectsPage'
 import { TemplatesPage } from '../pages/TemplatesPage'
 import { FilesPage } from '../pages/FilesPage'
+import { UpscalePage } from '../pages/UpscalePage'
 import { PricingPage } from '../pages/PricingPage'
 import { CheckoutPage } from '../pages/CheckoutPage'
 import { AccountPage } from '../pages/AccountPage'
@@ -53,6 +54,7 @@ export const routes: RouteObject[] = [
       { path: '/mau', element: guard(<TemplatesPage />) },
       { path: '/video/:id', element: guard(<VideoJobPage />) },
       { path: '/tep', element: guard(<FilesPage />) },
+      { path: '/cong-cu/lam-net', element: guard(<UpscalePage />) },
       { path: '/tai-khoan', element: guard(<AccountPage />) },
       { path: '/bang-gia', element: <PricingPage /> },
       { path: '/thanh-toan/:plan', element: guard(<CheckoutPage />) },

@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<!--
+  Kiểu video "isometric" (giải thích khái niệm, dọc 1080x1920). Đọc window.SPEC do render.mjs gán trước khi tải trang.
+  Một sân khấu SVG duy nhất, máy quay di chuyển giữa các bệ. window.seek(t) vẽ lại đúng khung ở giây t, window.END là độ dài.
+
+  Trục: x đi xuống phải, y đi xuống trái, z đi lên. Một đơn vị = 60px ở zoom 1. `at` là tâm đáy của vật.
+  Spec:
+    end        số giây
+    sections   [{id,start,end,lines:[{from,to,text}]}]  do am-thanh.py ghi từ lời đọc; có thì hiện phụ đề từng cụm
+    audio      file tiếng, render.mjs ghép vào MP4
+  Mọi mốc giây viết được theo lời đọc: "anh+1.5" là 1,5 giây sau khi đoạn "anh" bắt đầu, "anh.2-0.3" là 0,3 giây trước câu 2 của đoạn đó.
+    chip       dòng nhỏ cố định phía trên tiêu đề
+    captions   [{from,to,title,sub,note}]  chữ trong *sao* được tô màu nhấn
+    shots      [{t,move,at:[x,y,z],zoom,drift:[dx,dy,dz],creep}]  từ giây t, máy đi tới chỗ mới trong `move` giây;
+               drift là trôi thêm mỗi giây, creep là tỉ lệ zoom thêm mỗi giây. Máy không bao giờ đứng khựng ở mối nối.
+    wires      [{pts:[[x,y]..],in,color,dash}]
+    objects    [{type,at,in,...}]          xem DRAW bên dưới
+    flows      [{path:[[x,y,z]..],start,n,gap,dur,color,hop}]  đồng xu chạy; n lẻ thì xu cuối mỏng hơn
+    tags       [{at:[x,y,z],text,from,to,tone}]  nhãn đứng thẳng, luôn hướng về người xem
+-->
+<style>
+  @font-face { font-family:'Be Vietnam Pro'; font-weight:600; src:url(fonts/be-vietnam-pro-latin-600-normal.woff2); }
+  @font-face { font-family:'Be Vietnam Pro'; font-weight:800; src:url(fonts/be-vietnam-pro-latin-800-normal.woff2); }
+  @font-face { font-family:'Be Vietnam Pro'; font-weight:600; src:url(fonts/be-vietnam-pro-vietnamese-600-normal.woff2); unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+  @font-face { font-family:'Be Vietnam Pro'; font-weight:800; src:url(fonts/be-vietnam-pro-vietnamese-800-normal.woff2); unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:1080px; height:1920px; overflow:hidden; background:#edf6fa; color:#0b1a3a; font-family:'Be Vietnam Pro', sans-serif; }
+  svg { position:absolute; inset:0; }
+  svg text { font-family:'Be Vietnam Pro', sans-serif; font-weight:800; text-anchor:middle; dominant-baseline:central; }
+  #veil { position:absolute; inset:0 0 auto 0; height:660px; background:linear-gradient(#edf6fa 74%, rgba(237,246,250,0)); }
+  #chip { position:absolute; left:64px; top:150px; padding:12px 24px; border-radius:14px; background:#0b1a3a; color:#fff; font-weight:600; font-size:32px; }
+  .cap { position:absolute; left:64px; right:64px; top:238px; opacity:0; }
+  .cap h1 { font-weight:800; font-size:78px; line-height:1.14; letter-spacing:-.02em; text-wrap:balance; }
+  .cap h1 em { white-space:nowrap; font-style:normal; color:#d9481f; }
+  .cap p { margin-top:18px; font-weight:600; font-size:40px; line-height:1.35; color:#40557a; }
+  #sub { position:absolute; left:50%; top:1470px; transform:translateX(-50%); max-width:940px; padding:14px 30px 16px; border-radius:18px; background:#0b1a3a; color:#fff; font-weight:600; font-size:44px; line-height:1.3; text-align:center; white-space:nowrap; }
+  .note { position:absolute; left:64px; right:64px; top:1540px; font-weight:600; font-size:30px; line-height:1.4; color:#40557a; text-align:center; opacity:0; }
+</style></head>
+<body>
+<svg id="stage" width="1080" height="1920" viewBox="0 0 1080 1920"></svg>
+<div id="veil"></div><div id="chip"></div><div id="caps"></div><div id="sub"></div>
+<script>
+  const SPEC = window.SPEC
+  // đổi mốc giây dạng "anh+1.5", "anh.2-0.3" thành số
+  ;(function fix(o) {
+    for (const k in o) {
+      const v = o[k], m = typeof v === 'string' && ['t', 'in', 'from', 'to', 'start', 'join', 'done'].includes(k) && v.match(/^([a-z]+)(?:\.(\d+))?([+-][\d.]+)?$/)
+      if (m) {
+        const sec = SPEC.sections.find((x) => x.id === m[1]); if (!sec) throw new Error('Không có đoạn ' + m[1])
+        o[k] = (m[2] ? sec.lines[m[2] - 1].from : sec.start) + +(m[3] || 0)
+      } else if (v && typeof v === 'object' && k !== 'sections') fix(v)
+    }
+  })(SPEC)
+  const MID = SPEC.sections ? 1070 : 1130 // có phụ đề thì nâng sân khấu lên
+  const U = 60, C = Math.cos(Math.PI / 6), S = 0.5
+  const INK = '#0b1a3a'
+  // mỗi màu 3 sắc độ: mặt trên, mặt trái (y+), mặt phải (x+)
+  const TONES = {
+    base: ['#ffffff', '#cfe3ee', '#b4d0e0'],
+    lai: ['#ff8a63', '#ea6a41', '#cb5230'],
+    goc: ['#3cc3de', '#14a3c3', '#0a83a3'],
+    navy: ['#35508a', '#223a6d', '#172b56'],
+    gold: ['#ffd873', '#efb93f', '#d49c22'],
+    wall: ['#fffaf0', '#f3e6cf', '#dccbad'],
+    leaf: ['#8fd0a2', '#68b581', '#4b9867'],
+    glass: ['#d8f0f8', '#a5d6e8', '#74b6d1'],
+    wood: ['#f0d9b5', '#dcbf92', '#c4a373'],
+    grass: ['#cfe8cf', '#9ccaa3', '#7db389'],
+    stone: ['#f4f7fa', '#d8e1ea', '#bccad8'],
+  }
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+  const prog = (t, a, b) => clamp((t - a) / (b - a))
+  const smooth = (p) => p * p * p * (p * (p * 6 - 15) + 10)
+  const out3 = (p) => 1 - (1 - p) ** 3
+  const back = (p) => 1 + 2.1 * (p - 1) ** 3 + 1.1 * (p - 1) ** 2
+  const mix = (a, b, p) => a + (b - a) * p
+  const f1 = (n) => n.toFixed(2)
+
+  const P = (x, y, z = 0) => [(x - y) * U * C, ((x + y) * S - z) * U]
+  const pts = (a) => a.map((p) => { const [x, y] = P(...p); return f1(x) + ',' + f1(y) }).join(' ')
+  const poly = (a, fill, extra = `stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"`) => `<polygon points="${pts(a)}" fill="${fill}" ${extra}/>`
+  const line = (a, stroke = INK, w = 2.4, extra = '') => `<polyline points="${pts(a)}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" ${extra}/>`
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+  const blend = (a, b, p) => { const x = hex(a), y = hex(b); return `rgb(${x.map((v, i) => Math.round(mix(v, y[i], p))).join()})` }
+
+  /** Viền đáy chữ nhật bo góc, tâm (x,y). */
+  function rrect(x, y, w, d, r) {
+    const a = []
+    if (!r) return [[x + w / 2, y - d / 2], [x + w / 2, y + d / 2], [x - w / 2, y + d / 2], [x - w / 2, y - d / 2]]
+    for (const [cx, cy, q] of [[x + w / 2 - r, y + d / 2 - r, 0], [x - w / 2 + r, y + d / 2 - r, 1], [x - w / 2 + r, y - d / 2 + r, 2], [x + w / 2 - r, y - d / 2 + r, 3]])
+      for (let i = 0; i <= 5; i++) { const g = (q + i / 5) * Math.PI / 2; a.push([cx + r * Math.cos(g), cy + r * Math.sin(g)]) }
+    return a
+  }
+  const circle = (x, y, r, n = 28) => Array.from({ length: n }, (_, i) => [x + r * Math.cos(i / n * 2 * Math.PI), y + r * Math.sin(i / n * 2 * Math.PI)])
+
+  /** Khối đùn thẳng đứng từ một viền đáy lồi. */
+  function prism(o, z, h, tone, sw = 2.4) {
+    const [top, left, right] = TONES[tone] || tone
+    const n = o.length, cx = o.reduce((s, p) => s + p[0], 0) / n, cy = o.reduce((s, p) => s + p[1], 0) / n
+    let s = '', vis = []
+    for (let i = 0; i < n; i++) {
+      const a = o[i], b = o[(i + 1) % n]
+      let nx = b[1] - a[1], ny = a[0] - b[0]
+      const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l
+      if (nx * ((a[0] + b[0]) / 2 - cx) + ny * ((a[1] + b[1]) / 2 - cy) < 0) { nx = -nx; ny = -ny }
+      vis[i] = nx + ny > 1e-6
+      if (!vis[i]) continue
+      const fill = blend(left, right, clamp((nx - ny + 1) / 2)) // hướng x+ tối hơn, hướng y+ sáng hơn
+      s += poly([[...a, z], [...b, z], [...b, z + h], [...a, z + h]], fill, `stroke="${fill}" stroke-width=".8"`)
+    }
+    const st = vis.findIndex((v, i) => v && !vis[(i + n - 1) % n]), edge = []
+    if (st >= 0) { let i = st; edge.push(o[i]); while (vis[i % n] && edge.length <= n) { i++; edge.push(o[i % n]) } }
+    if (edge.length) {
+      const e0 = edge[0], e1 = edge.at(-1)
+      s += line([[...e0, z + h], ...edge.map((p) => [...p, z]), [...e1, z + h]], INK, sw)
+    }
+    return s + poly(o.map((p) => [...p, z + h]), top, `stroke="${INK}" stroke-width="${sw}" stroke-linejoin="round"`)
+  }
+  const shadow = (o, k = .35) => poly(o.map(([x, y]) => [x + k, y + k * .2]), INK, 'opacity=".10"')
+
+  // chữ nằm trên mặt khối
+  const onFace = (m, x, y, z, text, size, fill = INK) => { const [a, b] = P(x, y, z); return `<text transform="matrix(${m} ${f1(a)} ${f1(b)})" font-size="${size}" fill="${fill}">${esc(text)}</text>` }
+  const onTop = (...a) => onFace(`${C} ${-S} ${C} ${S}`, ...a)
+  const onLeft = (...a) => onFace(`${C} ${S} 0 1`, ...a)
+
+  const coin = (x, y, z, tone, k = 1) => prism(circle(x, y, .5, 22), z, .2 * k, tone, 1.8)
+
+  // ---- bộ đồ vật tự vẽ ----
+  const DRAW = {
+    /** Bệ có nhãn ở mặt trái. size:[w,d], marks:[{x,text}] là nhiều nhãn dọc theo mặt trái. */
+    plinth(o) {
+      const [x, y] = o.at, [w, d] = o.size || [5, 5], h = o.h || .8, r = rrect(x, y, w, d, .35)
+      return shadow(r) + prism(r, 0, h, o.tone || 'base') + (o.label ? onLeft(x, y + d / 2, h / 2, o.label, o.fs || 32) : '')
+        + (o.marks || []).map((m) => onLeft(m.x, y + d / 2, h / 2, m.text, o.fs || 32)).join('')
+    },
+    /** Người: quân cờ. */
+    pawn(o) {
+      const [x, y, z = 0] = o.at, [a, b] = P(x, y, z + 2.3), t = o.tone || 'navy'
+      const body = Array.from({ length: 6 }, (_, i) => prism(circle(x, y, mix(.62, .4, i / 5)), z + .25 + i * .25, .25, t, 0)).join('')
+      const L = (r, zz, s) => { const [p, q] = P(x, y, zz); return `${f1(p + s * r * U * 1.2247)},${f1(q)}` }
+      return prism(circle(x, y, .85), z, .25, t) + body + `<polyline points="${L(.62, z + .25, -1)} ${L(.4, z + 1.75, -1)}" stroke="${INK}" stroke-width="2.4" fill="none"/><polyline points="${L(.62, z + .25, 1)} ${L(.4, z + 1.75, 1)}" stroke="${INK}" stroke-width="2.4" fill="none"/>`
+        + `<circle cx="${f1(a)}" cy="${f1(b)}" r="38" fill="${TONES[t][0]}" stroke="${INK}" stroke-width="2.4"/><circle cx="${f1(a - 12)}" cy="${f1(b - 13)}" r="9" fill="#fff" opacity=".45"/>`
+    },
+    /** Máy chia tiền: khối 2 lớp, mặt trên hiện dấu ? rồi đếm tới value theo dòng xu `flow`. */
+    counter(o, t) {
+      const [x, y, z = 0] = o.at, r = rrect(x, y, 3.3, 3.3, .4)
+      const fl = SPEC.flows[o.flow], v = o.value * clamp(landed(fl, t) / fl.n)
+      return prism(rrect(x, y, 3.8, 3.8, .4), z, .35, 'stone') + prism(r, z + .35, .7, 'lai') + prism(r, z + 1.05, .7, 'goc') + prism(r, z + 1.75, .45, 'base')
+        + onTop(x - .45, y - .0, z + 2.2, v ? Math.round(v) : '?', 104) + onTop(x + .95, y, z + 2.2, o.unit, 38)
+    },
+    house(o) {
+      const [x, y, z = 0] = o.at, w = 1.5, d = 1.25, h = 1.9, e = .22, top = 1.05
+      const L = (a, b, c, k, f) => poly([[a, y + d, c], [b, y + d, c], [b, y + d, k], [a, y + d, k]], f)
+      const R = (a, b, c, k, f) => poly([[x + w, a, c], [x + w, b, c], [x + w, b, k], [x + w, a, k]], f)
+      const zh = z + h, W = TONES.wall, T = TONES.lai
+      return prism(rrect(x, y, 2 * w + .3, 2 * d + .3, .1), z, .12, 'stone') + prism(rrect(x, y, 2 * w, 2 * d, 0), z + .12, h - .12, 'wall')
+        + poly([[x + w, y - d, zh], [x + w, y + d, zh], [x + w, y, zh + top]], W[2])
+        + L(x - .35, x + .4, z + .12, z + 1.35, TONES.navy[1]) + L(x - 1.2, x - .65, z + .7, z + 1.35, TONES.gold[0]) + L(x + .7, x + 1.25, z + .7, z + 1.35, TONES.gold[0])
+        + R(y - .4, y + .4, z + .7, z + 1.4, TONES.gold[1])
+        + poly([[x - w - e, y - d - e, zh - .2], [x + w + e, y - d - e, zh - .2], [x + w + e, y, zh + top], [x - w - e, y, zh + top]], T[0])
+        + poly([[x - w - e, y + d + e, zh - .2], [x + w + e, y + d + e, zh - .2], [x + w + e, y, zh + top], [x - w - e, y, zh + top]], T[1])
+    },
+    bank(o) {
+      const [x, y, z = 0] = o.at, w = 1.5, h = 1.75
+      let s = prism(rrect(x, y, 3.5, 3.5, 0), z, .2, 'stone') + prism(rrect(x, y, 3.1, 3.1, 0), z + .2, .2, 'stone') + prism(rrect(x, y, 2.3, 2.3, 0), z + .4, h, 'navy')
+      const c = []
+      for (const k of [-1.2, -.4, .4, 1.2]) { c.push([x + k, y + 1.3]); if (k < 1) c.push([x + 1.3, y + k]) }
+      for (const [a, b] of c.sort((p, q) => p[0] + p[1] - q[0] - q[1])) s += prism(circle(a, b, .19, 14), z + .4, h, 'stone', 1.8)
+      const t = z + .4 + h, e = w + .1
+      s += prism(rrect(x, y, 3.2, 3.2, 0), t, .3, 'stone')
+      s += poly([[x - e, y - e, t + .3], [x - e, y + e, t + .3], [x, y + e, t + 1.35], [x, y - e, t + 1.35]], TONES.navy[0])
+      s += poly([[x + e, y - e, t + .3], [x + e, y + e, t + .3], [x, y + e, t + 1.35], [x, y - e, t + 1.35]], TONES.navy[2])
+        + poly([[x - e, y + e, t + .3], [x + e, y + e, t + .3], [x, y + e, t + 1.35]], TONES.stone[1])
+      return s + onLeft(x, y + e, t + .68, '₫', 38)
+    },
+    tree(o) {
+      const [x, y, z = 0] = o.at, [a, b] = P(x, y, z + 1.05)
+      return prism(circle(x, y, .1, 10), z, .6, 'wall', 1.8) + `<circle cx="${f1(a)}" cy="${f1(b)}" r="32" fill="${TONES.leaf[1]}" stroke="${INK}" stroke-width="2.4"/><circle cx="${f1(a - 8)}" cy="${f1(b - 8)}" r="17" fill="${TONES.leaf[0]}"/>`
+    },
+    /** Chồng xu, cao dần theo xu đã rơi của dòng `flow`. at là tâm chồng, per là số xu mỗi chồng. */
+    pile(o, t) {
+      const fl = SPEC.flows[o.flow], n = landed(fl, t), per = o.per || 9
+      let s = ''
+      for (let i = 0; i < Math.ceil(n - 1e-6); i++) { const c = slot(o, i); s += coin(...c, fl.color, Math.min(1, n - i)) }
+      return s
+    },
+    /** Cột chồng 2 phần: parts:[[giá trị, màu, tên?]..], scale đơn vị cao cho mỗi 1 giá trị. */
+    column(o, t) {
+      const [x, y, z = 0] = o.at, g = out3(prog(t, o.in, o.in + .8)); let s = '', h = z
+      for (const [v, tone, name] of o.parts) { const k = v * o.scale * g; if (k > .01) s += prism(rrect(x, y, 1.5, 1.5, .15), h, k, tone) + (name && g > .95 ? onLeft(x, y + .75, h + k / 2, name, 34, '#fff') : ''); h += k }
+      return s
+    },
+    /** Chồng phiến: count phiến, mỗi phiến cao .5. cut:{t,n} bỏ n phiến trên cùng từ giây t, để lại viền đứt. */
+    slabs(o, t) {
+      const [x, y, z = 0] = o.at, th = .5, r = rrect(x, y, 3, 3, .25); let s = ''
+      const keep = o.count - (o.cut?.n || 0), q = o.cut ? prog(t, o.cut.t, o.cut.t + 1) : 0
+      const draw = (from, to, dz) => { let a = ''; for (let i = Math.floor(from + 1e-6); i < to - 1e-6; i++) { const lo = Math.max(i, from), hi = Math.min(i + 1, to); const p = out3(prog(t, o.in + i * .1, o.in + i * .1 + .35)); if (p > 0) a += `<g opacity="${p}">${prism(r, z + lo * th + (1 - p) * 1.5 + dz, (hi - lo) * th, o.tone)}</g>` } return a }
+      s += draw(0, q > 0 ? keep : o.count, 0)
+      if (q > 0) {
+        const zt = z + o.count * th, zk = z + keep * th, d = 'stroke-dasharray="9 9"', A = [x - 1.5, y + 1.5], B = [x + 1.5, y + 1.5], D = [x + 1.5, y - 1.5], E = [x - 1.5, y - 1.5]
+        s += `<g opacity="${q}">` + line([A, B, D, E, A].map((p) => [...p, zt]), INK, 2.6, d) + [A, B, D].map((p) => line([[...p, zk], [...p, zt]], INK, 2.6, d)).join('') + '</g>'
+        if (q < 1) s += `<g opacity="${1 - q}">${draw(keep, o.count, smooth(q) * 2)}</g>`
+      }
+      return s
+    },
+  }
+
+  Object.assign(DRAW, {
+    /** Tấm ảnh đứng, quay mặt trái. pic: tower|lobby|room|pool|map. ghost: chỉ viền đứt (cảnh còn thiếu). hot:{from,to} viền nhấn. */
+    photo(o, t) {
+      const [x, y, z = 0] = o.at, w = o.w || 2, h = o.h || 2.4, F = (u, v) => [x - w / 2 + u * w, y + .11, z + v * h]
+      const rim = [F(0, 0), F(1, 0), F(1, 1), F(0, 1), F(0, 0)]
+      if (o.ghost) return poly(rim, '#fff', 'opacity=".5"') + line(rim, TONES.lai[1], 4, 'stroke-dasharray="11 9"') + onLeft(x, y + .11, z + h / 2, '?', 66, TONES.lai[1])
+      const hot = o.hot ? prog(t, o.hot.from, o.hot.from + .3) : 0
+      return prism(rrect(x, y, w, .22, 0), z, h, 'base') + picture(o.pic, (u, v) => F(.06 + u * .88, .05 + v * .9), t) + (hot ? line(rim, TONES.lai[1], 9 * hot) : '')
+    },
+    /** Điện thoại đứng. pics: danh sách ảnh, đổi mỗi `every` giây (kiểu trình chiếu); play: thanh chạy từ giây in tới done. */
+    phone(o, t) {
+      const [x, y, z = 0] = o.at, w = o.w || 2.6, h = o.h || 4.8, F = (u, v) => [x - w / 2 + (.07 + u * .86) * w, y + .18, z + (.04 + v * .92) * h]
+      const i = o.pics.length > 1 ? Math.floor(Math.max(0, t) / (o.every || .8)) % o.pics.length : 0
+      let s = prism(rrect(x, y, w, .36, .1), z, h, 'navy') + picture(o.pics[i], F, t)
+      if (o.done) { const p = prog(t, o.in, o.done); s += poly([F(.08, .06), F(.92, .06), F(.92, .075), F(.08, .075)], '#fff', 'opacity=".55"') + poly([F(.08, .055), F(.08 + .84 * p, .055), F(.08 + .84 * p, .08), F(.08, .08)], TONES.lai[1], '') }
+      return s
+    },
+    book(o) {
+      const [x, y, z = 0] = o.at, w = 4.2, d = 3.2
+      return prism(rrect(x, y, w, d, .2), z, .16, 'navy') + prism(rrect(x - .08, y - .08, w - .3, d - .3, .1), z + .16, .62, 'base') + [.3, .45, .6].map((k) => line([[x - w / 2 + .15, y + d / 2 - .23, z + k], [x + w / 2 - .25, y + d / 2 - .23, z + k]], '#9db4c8', 1.6)).join('')
+        + prism(rrect(x, y, w, d, .2), z + .78, .16, 'navy') + onTop(x - .15, y, z + .94, o.text, 60, '#fff')
+    },
+    robot(o, t) {
+      const [x, y, z = 0] = o.at, bob = Math.sin(t * 2.4) * .06, hz = z + 1.5 + bob, Y = y + .75
+      const blink = (t % 3.1) < .12 ? .15 : 1, eye = (u) => { const [a, b] = P(x + u, Y, hz + .62); return `<ellipse cx="${f1(a)}" cy="${f1(b)}" rx="8" ry="${11 * blink}" fill="${TONES.goc[0]}"/>` }
+      const [ax, ay] = P(x, y, hz + 1.75)
+      return prism(rrect(x, y, 1.5, 1.1, .2), z, 1.4, 'base') + onLeft(x, y + .55, z + .75, 'AI', 44, TONES.lai[1]) + prism(rrect(x, y, 2, 1.5, .3), hz, 1.2, 'stone')
+        + poly([[x - .68, Y, hz + .25], [x + .68, Y, hz + .25], [x + .68, Y, hz + .98], [x - .68, Y, hz + .98]], INK) + eye(-.33) + eye(.33)
+        + line([[x, y, hz + 1.2], [x, y, hz + 1.7]], INK, 4) + `<circle cx="${f1(ax)}" cy="${f1(ay)}" r="10" fill="${TONES.lai[0]}" stroke="${INK}" stroke-width="2.4"/>`
+    },
+    /** Toà nhà mọc từng tầng từ giây in tới done. floors tầng. */
+    tower(o, t) {
+      const [x, y, z = 0] = o.at, w = o.w || 3, h = w / 2, fh = o.fh || .46, g = o.floors * (o.done ? smooth(prog(t, o.in, o.done)) : 1); let s = ''
+      for (let i = 0; i < Math.ceil(g - 1e-6); i++) {
+        const k = Math.min(1, g - i), a = z + i * fh, b = a + (fh - .1) * k
+        s += prism(rrect(x, y, w - .2, w - .2, 0), a, (fh - .1) * k, 'glass', 1.6)
+        for (const u of [-.5, 0, .5]) s += line([[x + u * w * .8, y + h - .1, a], [x + u * w * .8, y + h - .1, b]], '#3f7f9c', 1.6) + line([[x + h - .1, y + u * w * .8, a], [x + h - .1, y + u * w * .8, b]], '#2f6a86', 1.6)
+        // vài ô sáng đèn, cố định theo tầng
+        const u = [-.8, -.4, 0, .4][(i * 7 + 1) % 4] * h
+        if (k === 1) s += poly([[x + u, y + h - .1, a], [x + u + w * .2, y + h - .1, a], [x + u + w * .2, y + h - .1, b], [x + u, y + h - .1, b]], TONES.gold[0], '')
+        s += prism(rrect(x, y, w, w, 0), b, .1 * k, 'base', 1.6)
+      }
+      if (g >= o.floors - 1e-6) s += prism(rrect(x - .3, y - .3, w * .45, w * .45, 0), z + o.floors * fh, .5, 'stone')
+      return s
+    },
+    /** Cần cẩu, tay quay chậm, tan đi ở giây done. */
+    crane(o, t) {
+      const [x, y, z = 0] = o.at, h = o.h || 7, a = Math.sin(t * .7) * .5 - .2, L = 3.4, q = 1 - prog(t, o.done, o.done + .5); if (q <= 0) return ''
+      const E = (l, k = 0) => [x + Math.cos(a) * l, y + Math.sin(a) * l, z + h + k]; let s = line([[x, y, z], [x, y, z + h + .8]], INK, 13) + line([[x, y, z], [x, y, z + h + .8]], TONES.gold[1], 8)
+      s += line([E(-1.2), E(L)], INK, 11) + line([E(-1.2), E(L)], TONES.gold[0], 6) + line([E(L), [x, y, z + h + .8], E(-1.2)], INK, 2) + line([E(L * .75), E(L * .75, -1.6)], INK, 2) + prism(rrect(...E(L * .75).slice(0, 2), .5, .5, 0), z + h - 2, .4, 'lai', 1.8)
+      return `<g opacity="${q}">${s}</g>`
+    },
+    /** Mặt đất khu dự án: đường, sông, lô đất nhấp nháy. */
+    site(o, t) {
+      const [x, y] = o.at, S2 = o.size / 2, z = .8, rect = (a, b, c, d, f, e = '') => poly([[x + a, y + b, z], [x + c, y + b, z], [x + c, y + d, z], [x + a, y + d, z]], f, e), r = rrect(x, y, o.size, o.size, .35)
+      return shadow(r) + prism(r, 0, z, 'grass') + rect(-S2 + .02, -3.7, S2 - .02, -2.7, '#8fd0ea') + rect(-S2 + .02, 2.5, S2 - .02, 3.3, '#fff') + rect(-3.3, -2.7, -2.5, S2 - .02, '#fff')
+        + line([[x - S2 + .3, y + 2.9, z], [x + S2 - .3, y + 2.9, z]], '#9db4c8', 2.4, 'stroke-dasharray="14 12"') + line([[x - 2.9, y - 2.5, z], [x - 2.9, y + S2 - .3, z]], '#9db4c8', 2.4, 'stroke-dasharray="14 12"')
+        + rect(-2.1, -2.2, 2.3, 2.1, '#ffe3d6', `stroke="${TONES.lai[1]}" stroke-width="${f1(5 + 2 * Math.sin(t * 5))}" stroke-dasharray="16 10"`)
+    },
+    hut(o) {
+      const [x, y, z = 0] = o.at, a = .5, h = .6, T = TONES[o.tone || 'lai'], k = z + h + .55
+      return prism(rrect(x, y, 2 * a, 2 * a, 0), z, h, 'wall', 1.8) + poly([[x - .6, y + .6, z + h], [x + .6, y + .6, z + h], [x, y, k]], T[1], `stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"`) + poly([[x + .6, y - .6, z + h], [x + .6, y + .6, z + h], [x, y, k]], T[2], `stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"`)
+    },
+    /** Căn hộ cắt mở: hai tường sau, phòng khách, bếp, phòng ngủ. */
+    flat(o) {
+      const [x, y, z = 0] = o.at, w = 3, d = 2.6, B = (a, b, p, q, c, h, tone, r = .08) => prism(rrect(x + a, y + b, p, q, r), z + .15 + c, h, tone, 2)
+      const wl = (a, b, f) => poly([[x + a, y - d, z + .9], [x + b, y - d, z + .9], [x + b, y - d, z + 2.1], [x + a, y - d, z + 2.1]], f)
+      const wr = (a, b, f) => poly([[x - w, y + a, z + .9], [x - w, y + b, z + .9], [x - w, y + b, z + 2.1], [x - w, y + a, z + 2.1]], f)
+      return prism(rrect(x, y, 2 * w, 2 * d, 0), z, .15, 'wood') + prism(rrect(x, y - d - .1, 2 * w, .2, 0), z, 2.7, 'wall') + prism(rrect(x - w - .1, y - .1, .2, 2 * d + .2, 0), z, 2.7, 'wall')
+        + wl(-2.4, -.4, '#8fd0ea') + wl(.7, 2.4, '#8fd0ea') + wr(-1.6, .9, '#8fd0ea')
+        + B(1.6, -1.55, 1.8, 1.9, 0, .4, 'base') + B(1.6, -1.35, 1.8, 1.4, .4, .14, 'goc') + B(1.6, -2.25, 1.3, .4, .4, .24, 'base') // giường
+        + B(.35, -1.5, .14, 2.1, 0, 1.3, 'wall', 0) // vách
+        + B(-2.55, -1.2, .7, 2.2, 0, .8, 'stone') + B(-2.55, -1.2, .8, 2.3, .8, .1, 'navy') // bếp
+        + B(-.9, .15, 2.4, .35, 0, .95, 'lai') + B(-.9, .65, 2.4, .85, 0, .45, 'lai') + B(-.9, 1.75, 1.3, .7, 0, .32, 'wood') + B(1.9, 1.3, 1.1, 1.1, 0, .5, 'leaf', .5)
+    },
+    /** Đoạn phim: các khung đứng trên một dải. slide: quãng lệch theo x, trượt về 0 ở giây join. */
+    film(o, t) {
+      const q = o.join ? 1 - smooth(prog(t, o.join, o.join + 1.1)) : 0, x0 = o.at[0] + (o.slide || 0) * q, y = o.at[1], z = o.at[2] || 0, st = 1.75, n = o.pics.length, L = n * st + .3
+      let s = prism(rrect(x0 + (n - 1) * st / 2, y, L, 1.5, .12), z, .3, 'navy')
+      for (let i = 0; i < n * 3; i++) { const a = x0 - st / 2 + (i + .5) * st / 3; s += poly([[a - .12, y + .5, z + .3], [a + .12, y + .5, z + .3], [a + .12, y + .65, z + .3], [a - .12, y + .65, z + .3]], '#fff', '') }
+      o.pics.forEach((pic, i) => { s += DRAW.photo({ at: [x0 + i * st, y - .1, z + .3], w: 1.6, h: 2.5, pic, hot: o.hot && o.hot.i === i ? o.hot : null }, t) })
+      return s
+    },
+    /** Bảng kịch bản, từng dòng được tích từ giây start. */
+    board(o, t) {
+      const [x, y, z = 0] = o.at, w = 3.4, h = 4.2, F = (u, v) => [x - w / 2 + u * w, y + .15, z + v * h]
+      let s = prism(rrect(x, y, w, .3, 0), z, h, 'base') + poly([F(0, .86), F(1, .86), F(1, 1), F(0, 1)], TONES.navy[1]) + onLeft(x, y + .15, z + h * .93, o.title, 27, '#fff')
+      for (let i = 0; i < 4; i++) {
+        const v = .7 - i * .18, p = prog(t, o.start + i * .55, o.start + i * .55 + .3)
+        s += poly([F(.09, v), F(.23, v), F(.23, v + .11), F(.09, v + .11)], p ? TONES.goc[1] : '#fff') + poly([F(.32, v + .035), F([.9, .78, .86, .7][i], v + .035), F([.9, .78, .86, .7][i], v + .075), F(.32, v + .075)], '#b9cbd9', '')
+        if (p) s += line([F(.12, v + .055), F(.12 + .035 * Math.min(1, p * 2), v + .055 - .025 * Math.min(1, p * 2)), ...(p > .5 ? [F(mix(.155, .205, p * 2 - 1), mix(v + .03, v + .09, p * 2 - 1))] : [])], '#fff', 5)
+      }
+      return s
+    },
+    /** Máy quay bay theo keys [[giây,x,y,z]..], để lại vệt đứt. */
+    drone(o, t) {
+      const [x, y, z] = o.at, tr = []
+      for (let u = o.keys[0].t; u < Math.min(t, o.keys.at(-1).t); u += .12) tr.push(fly(o.keys, u))
+      tr.push(o.at)
+      const q = 1 - prog(t, o.done, o.done + .4); if (q <= 0) return ''
+      const [a, b] = P(x, y + .45, z + .32), spin = Math.sin(t * 40) * .35 + .65
+      let s = tr.length > 1 ? line(tr, TONES.lai[1], 6, 'stroke-dasharray="4 15"') : ''
+      s += prism(rrect(x, y, 1.1, .8, .12), z, .62, 'navy') + `<circle cx="${f1(a)}" cy="${f1(b)}" r="17" fill="#fff" stroke="${INK}" stroke-width="2.4"/><circle cx="${f1(a)}" cy="${f1(b)}" r="9" fill="${TONES.goc[1]}"/>`
+      for (const [u, v] of [[-.75, -.6], [.75, -.6], [-.75, .6], [.75, .6]]) { const [c, d] = P(x + u, y + v, z + .85); s += line([[x + u * .5, y + v * .5, z + .6], [x + u, y + v, z + .82]], INK, 4) + `<ellipse cx="${f1(c)}" cy="${f1(d)}" rx="${f1(30 * spin)}" ry="8" fill="#fff" opacity=".85" stroke="${INK}" stroke-width="1.8"/>` }
+      return `<g opacity="${q}">${s}</g>`
+    },
+  })
+  /** Đường bay mượt qua các mốc (Catmull-Rom theo thời gian). */
+  function fly(k, t) {
+    let i = 0; while (i < k.length - 2 && t > k[i + 1].t) i++
+    const u = clamp((t - k[i].t) / (k[i + 1].t - k[i].t)), p = [k[Math.max(0, i - 1)], k[i], k[i + 1], k[Math.min(k.length - 1, i + 2)]].map((q) => q.at)
+    return [0, 1, 2].map((j) => { const [a, b, c, d] = p.map((q) => q[j]); return .5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u ** 3) })
+  }
+  /** Hình minh hoạ trong ảnh, vẽ bằng toạ độ u,v 0..1 trên mặt F. */
+  function picture(name, F, t) {
+    const R = (a, b, c, d, f) => poly([F(a, b), F(c, b), F(c, d), F(a, d)], f, '')
+    const G = (l, f) => poly(l.map((q) => F(...q)), f, '')
+    let s = ''
+    if (name === 'tower') {
+      s = R(0, 0, 1, 1, '#a9dcf0') + R(0, 0, 1, .16, '#8fd0a2') + R(.12, .16, .3, .42, '#d8e1ea') + R(.72, .16, .9, .36, '#d8e1ea') + R(.34, .12, .68, .86, '#fff')
+      for (let i = 0; i < 7; i++) for (let j = 0; j < 3; j++) s += R(.38 + j * .1, .19 + i * .09, .45 + j * .1, .25 + i * .09, (i * 3 + j) % 4 ? '#14a3c3' : '#ffd873')
+    } else if (name === 'lobby') s = R(0, 0, 1, 1, '#f3e6cf') + G([[0, 0], [1, 0], [.8, .3], [.2, .3]], '#dcbf92') + R(.2, .3, .8, .8, '#fffaf0') + R(.34, .3, .66, .66, '#8fd0ea') + R(.08, .1, .16, .95, '#c4a373') + R(.84, .1, .92, .95, '#c4a373') + R(.38, .16, .62, .3, '#223a6d') + G([[.4, .92], [.6, .92], [.55, .84], [.45, .84]], '#ffd873')
+    else if (name === 'room') s = R(0, 0, 1, 1, '#fffaf0') + R(0, 0, 1, .2, '#dcbf92') + R(.14, .42, .86, .86, '#8fd0ea') + R(.49, .42, .51, .86, '#fff') + R(.2, .14, .8, .3, '#ea6a41') + R(.2, .26, .8, .38, '#ff8a63')
+    else if (name === 'pool') s = R(0, 0, 1, 1, '#ffd9b8') + R(0, .42, 1, .5, '#8fd0a2') + R(0, 0, 1, .42, '#f4f7fa') + G([[.05, .06], [.95, .06], [.8, .36], [.2, .36]], '#14a3c3') + G([[.62, .62], [.78, .62], [.78, .78], [.62, .78]], '#ff8a63')
+    else if (name === 'map') s = R(0, 0, 1, 1, '#cfe8cf') + G([[0, .7], [1, .5], [1, .64], [0, .84]], '#8fd0ea') + G([[.3, 0], [.42, 0], [.62, 1], [.5, 1]], '#fff') + R(0, .24, 1, .33, '#fff') + R(.56, .36, .8, .5, '#ff8a63')
+    return s
+  }
+
+  const slot = (o, i) => { const per = o.per || 9, k = Math.floor(i / per), [dx, dy] = o.step || [1.15, 0]; return [o.at[0] + k * dx, o.at[1] + k * dy, (o.at[2] || 0) + (i % per) * .2] }
+  /** Số xu đã rơi tới nơi ở giây t (xu cuối có thể lẻ). */
+  const landed = (f, t) => clamp(Math.floor((t - f.start - f.dur) / f.gap + 1 + 1e-6), 0, Math.ceil(f.n)) >= Math.ceil(f.n) ? f.n : clamp(Math.floor((t - f.start - f.dur) / f.gap + 1 + 1e-6), 0, f.n)
+
+  /** Vị trí theo quãng đường trên đường gấp khúc 3D. */
+  function along(path, p) {
+    const seg = path.slice(1).map((b, i) => Math.hypot(...b.map((v, k) => v - path[i][k])))
+    let d = p * seg.reduce((a, b) => a + b, 0), i = 0
+    while (i < seg.length - 1 && d > seg[i]) d -= seg[i++]
+    return path[i].map((v, k) => mix(v, path[i + 1][k], clamp(d / (seg[i] || 1))))
+  }
+
+  function camera(t) {
+    // zoom nhích nhẹ trong lúc đứng yên để hình không chết
+    const hold = (s) => { const u = Math.max(0, t - s.t); return { at: s.at.map((v, k) => v + (s.drift?.[k] || 0) * u), zoom: s.zoom * (1 + (s.creep ?? .008) * Math.max(0, u - (s.move || 0))) } }
+    let cur = hold(SPEC.shots[0])
+    // trộn dần sang từng chỗ mới; chỗ cũ vẫn trôi tiếp trong lúc trộn nên tốc độ không gãy
+    for (const s of SPEC.shots.slice(1)) {
+      if (t < s.t) break
+      const p = smooth(prog(t, s.t, s.t + s.move)), b = hold(s)
+      cur = { at: cur.at.map((v, k) => mix(v, b.at[k], p)), zoom: Math.exp(mix(Math.log(cur.zoom), Math.log(b.zoom), p)) }
+    }
+    return cur
+  }
+
+  const grid = (() => {
+    let s = ''
+    const G = Math.max(60, ...SPEC.objects.map((o) => Math.max(...(o.at || [0]).slice(0, 2)) + 26))
+    for (let i = -24; i <= G; i += 2) s += line([[i, -24], [i, G]], '#c9dde8', 1.6) + line([[-24, i], [G, i]], '#c9dde8', 1.6)
+    return s
+  })()
+
+  function draw(t) {
+    let g = grid
+    for (const w of SPEC.wires || []) {
+      const p = smooth(prog(t, w.in, w.in + .7)); if (!p) continue
+      const cut = [w.pts[0]]; for (let k = 1; k <= 30; k++) cut.push(along(w.pts, p * k / 30))
+      g += line(cut, INK, 17) + line(cut, w.color ? TONES[w.color][0] : '#fff', 11)
+      // chấm chạy liên tục theo dây
+      if (p === 1) for (let k = 0; k < 3; k++) { const [x, y] = P(...along(w.pts, (t * .35 + k / 3) % 1)); g += `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="6" ry="4.2" fill="${INK}"/>` }
+    }
+    const items = []
+    const c = camera(t), [cx, cy] = P(...c.at)
+    for (const o of SPEC.objects) {
+      if (t < o.in) continue
+      if (o.type === 'drone') o.at = fly(o.keys, t)
+      const [ox, oy] = P(...o.at) // vật ở xa khung hình thì khỏi vẽ
+      if (Math.abs(ox - cx) * c.zoom > 540 + 700 * c.zoom || Math.abs(oy - cy) * c.zoom > 1130 + 700 * c.zoom) continue
+      const grow = o.type === 'column' || o.type === 'slabs' || o.type === 'pile' || o.type === 'drone' || o.done && o.type === 'tower', q = grow ? 1 : prog(t, o.in, o.in + .55)
+      const body = DRAW[o.type](o, t)
+      items.push([o.at[0] + o.at[1] + (o.at[2] || 0) * .2 + (o.order || 0), q < 1 ? `<g opacity="${clamp(q * 2.5)}" transform="translate(0 ${f1((1 - back(q)) * -70)})">${body}</g>` : body])
+    }
+    for (const f of SPEC.flows || []) for (let i = 0; i < Math.ceil(f.n); i++) {
+      const p = (t - f.start - i * f.gap) / f.dur; if (p <= 0 || p >= 1) continue
+      const pile = SPEC.objects.find((o) => o.type === 'pile' && SPEC.flows[o.flow] === f)
+      const last = f.path.at(-1), end = pile ? slot(pile, i) : last
+      // 70% đầu chạy trên dây, 30% cuối nhảy vòng cung vào chỗ
+      const [x, y, z] = p < .7 ? along(f.path.slice(0, -1).length > 1 ? f.path.slice(0, -1) : [f.path[0], f.path[0]], p / .7)
+        : (() => { const u = (p - .7) / .3, a = f.path.at(-2); return [mix(a[0], end[0], u), mix(a[1], end[1], u), mix(a[2], end[2], u) + Math.sin(u * Math.PI) * (f.hop ?? 1.5)] })()
+      items.push([x + y + (p > .7 ? 6 : 1.5), `<g opacity="${clamp(p * 10)}">${coin(x, y, z, f.color, Math.min(1, f.n - i))}</g>`])
+    }
+    items.sort((a, b) => a[0] - b[0])
+    g += items.map((i) => i[1]).join('')
+    for (const l of SPEC.tags || []) {
+      const p = Math.min(prog(t, l.from, l.from + .35), 1 - prog(t, l.to ?? 1e9, (l.to ?? 1e9) + .25)); if (p <= 0) continue
+      const [x, y] = P(...l.at), fs = l.fs || 38, w = l.text.length * fs * .6 + 40, h = fs * 1.65
+      g += `<g opacity="${p}" transform="translate(${f1(x)} ${f1(y)}) scale(${f1(mix(.7, 1, back(p)))})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="14" fill="${l.tone ? TONES[l.tone][2] : '#fff'}" stroke="${INK}" stroke-width="2.6"/><text font-size="${fs}" fill="${l.tone ? '#fff' : INK}">${esc(l.text)}</text></g>`
+    }
+    document.getElementById('stage').innerHTML = `<g transform="translate(540 ${MID}) scale(${c.zoom.toFixed(5)}) translate(${f1(-cx)} ${f1(-cy)})">${g}</g>`
+  }
+
+  document.getElementById('chip').textContent = SPEC.chip || ''
+  if (!SPEC.chip) document.getElementById('chip').style.display = 'none'
+  document.getElementById('caps').innerHTML = SPEC.captions.map((c) => `<div class="cap"><h1>${esc(c.title).replace(/\*(.+?)\*/g, '<em>$1</em>')}</h1>${c.sub ? `<p>${esc(c.sub)}</p>` : ''}</div><div class="note">${esc(c.note)}</div>`).join('')
+  const caps = [...document.querySelectorAll('.cap')], notes = [...document.querySelectorAll('.note')]
+
+  // phụ đề: cắt mỗi câu thành cụm ngắn, chia thời gian theo số chữ
+  const subs = (SPEC.sections || []).flatMap((s) => s.lines.flatMap((l) => {
+    const parts = []
+    let join = ''
+    for (const q of l.text.split(/(?<=[,.!?]) /)) {
+      // mẩu quá ngắn thì gộp với mẩu sau, mẩu quá dài thì chia đều
+      join = join ? join + ' ' + q : q
+      if (join.length < 13 && !/[!?]$/.test(q) && !l.text.endsWith(q)) continue
+      const max = join.length / Math.ceil(join.length / 34) + 3; let c = ''
+      for (const w of join.split(' ')) if (c && c.length + w.length + 1 > max) { parts.push(c); c = w } else c = c ? c + ' ' + w : w
+      parts.push(c); join = ''
+    }
+    // l.at là giây bắt đầu của từng từ (am-thanh.py đo được); không có thì chia theo số chữ
+    const n = parts.reduce((a, p) => a + p.length, 0); let len = 0, k = 0
+    const from = parts.map((p) => { const v = l.at ? l.at[k] : l.from + (l.to - l.from) * len / n; len += p.length; k += p.split(' ').length; return v })
+    return parts.map((p, i) => ({ from: from[i], to: from[i + 1] ?? l.to, text: p.replace(/[,.]$/, '') }))
+  }))
+  const sub = document.getElementById('sub')
+
+  window.END = SPEC.end
+  window.seek = function (t) {
+    draw(t)
+    const u = subs.find((x) => t >= x.from - .05 && t < x.to + .12)
+    sub.style.display = u ? 'block' : 'none'; if (u) sub.textContent = u.text
+    SPEC.captions.forEach((c, i) => {
+      const a = c.from <= 0 ? 1 : out3(prog(t, c.from, c.from + .35)), b = c.to >= SPEC.end ? 1 : 1 - prog(t, c.to - .2, c.to)
+      caps[i].style.opacity = notes[i].style.opacity = Math.min(a, b)
+      caps[i].style.transform = `translateY(${(1 - a) * 26}px)`
+    })
+  }
+</script>
+</body></html>

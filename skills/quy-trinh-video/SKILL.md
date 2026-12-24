@@ -1,0 +1,108 @@
+---
+name: quy-trinh-video
+description: Dùng khi anh gửi một video mẫu ("làm video kiểu này", "thử sức với video này"), giao làm video SkyReel mới (giới thiệu skill, giải thích khái niệm, quảng bá BĐS), hoặc nhận xét một bản video đã làm (chê giọng, chê nhịp, khen hình). Điều phối các bước và chọn skill con video-bds, giong-doc, kiểu isometric.
+---
+
+# Quy trình làm video SkyReel
+
+> v0.1 (2026-12-24). Rút từ project "skyreel" trên claude.ai (bản ghi: `docs/QUY-TRINH-VIDEO-TU-CLAUDE-WEB.md`). Mỗi lần dùng, ghi kết quả vào `docs/NHAT-KY.md` rồi sửa file này.
+
+## Nguyên tắc
+
+Mỗi vòng chỉ đổi đúng thứ anh nhận xét. Thứ anh đã khen thì khoá lại.
+
+## Trước khi bắt đầu
+
+- **Kiểm việc dở.** Xem `docs/NHAT-KY.md` và thư mục `engine/samples/`. Project "skyreel" trên claude.ai có thể đang làm cùng mẫu đó. Nếu thấy mẫu đã có người làm thì báo anh trước khi làm lại.
+- **Video BĐS cần dữ liệu thật.** Trước khi dựng, xin anh: tên dự án, vị trí hoặc toạ độ, ảnh, số liệu, quyền dùng ảnh. Không tự chọn hay bịa dự án.
+- **Nhận xét mơ hồ** (ví dụ "đoạn giữa dài"): nêu đoạn mình đoán kèm mốc giây, rồi hỏi một câu trước khi sửa. Anh đã nói rõ thì sửa luôn.
+
+## Các bước
+
+| Bước | Làm gì | Ra cái gì | Dừng chờ anh? |
+|---|---|---|---|
+| 1. Mổ xẻ mẫu | Có video mẫu thì chạy skill `rea-video` (công cụ chưa cài thì cài theo hướng dẫn của skill đó). Nếu là quay màn hình web thì mở trang đo xem SVG, canvas hay WebGL. Tự tổng hợp kết quả trong `out/` thành một file phân tích | `research/<ten-mau>/PHAN-TICH.md` | Có: báo mẫu làm thế nào, vì sao cuốn, đề xuất cách làm và 1–2 chủ đề, hỏi chọn chủ đề |
+| 2. Chọn đường làm | Xem bảng "Chọn đường làm" bên dưới | Kiểu video + skill con | Không |
+| 3. Bản thử không tiếng | Dựng hình và nhịp trước, chưa giọng, chưa nhạc | `engine/samples/<ten>/<ten>-v1.mp4` + `spec.json` | Có: hỏi hình và nhịp đã ưng chưa |
+| 4. Lời + giọng + nhạc | Viết lời, đọc bằng skill `giong-doc`, canh hình theo tiếng, thêm phụ đề và nhạc | `<ten>-v2.mp4`, `loi-doc.json` | Có |
+| 5. Sửa theo nhận xét | Tra bảng "Nhận xét thường gặp", sửa đúng phần bị chê, lên số phiên bản | `<ten>-v3.mp4` ... | Có |
+| 6. Lưu | Video, spec, mã vào `engine/`, ghi `docs/NHAT-KY.md`. Chỉ commit khi anh duyệt | | |
+
+Video giải thích hoặc giới thiệu skill: anh chưa chọn chủ đề mà bảo làm tiếp thì làm theo chủ đề mình đề xuất và nói rõ là đã tự chọn. Video BĐS: không tự chọn.
+
+**Lưu phiên bản.** Trước khi sửa, chép `spec.json` và `loi-doc.json` của bản cũ thành `spec-v2.json`, `loi-doc-v2.json`. Script ghi đè các file này.
+
+## Chọn đường làm
+
+| Loại video | Hình lấy từ đâu | Skill / kiểu |
+|---|---|---|
+| Quảng bá, review dự án BĐS từ ảnh khách | Ảnh thật, clip AI có ảnh tham chiếu. Không vẽ nhà bằng code | `skills/video-bds` |
+| Giải thích khái niệm, giới thiệu skill, công cụ (vay mua nhà, quy trình) | Đồ vật isometric tự vẽ bằng SVG, máy quay đi qua một sân khấu | `engine/styles/isometric`, mẫu `engine/samples/vay-mua-nha`, `engine/samples/skill-bds` |
+| Cảnh mở đầu từ bản đồ vệ tinh | Ảnh vệ tinh có quyền dùng, không để AI vẽ bản đồ. `engine/satellite.mjs` hiện chỉ chụp ảnh tĩnh | Phần bản đồ trong `skills/video-bds` |
+| Bản đồ vệ tinh, thành phố 3D bay vào dự án (kiểu mẫu dinhvanmedia), và 8 kiểu bản đồ khác trong skill | Ảnh vệ tinh Sentinel-2, bản đồ Overture Maps (giữ dòng ghi nguồn); toà nhà dựng bằng code (ngoại lệ anh đã duyệt 2026-12-24); có phối cảnh thật thì ưu tiên | `skills/ban-do-3d`, `engine/styles/ban-do-3d`, mẫu `engine/samples/savila` |
+
+Kiểu isometric chỉ dùng để giải thích. Không dùng nó thay ảnh thật của dự án.
+
+Chạy dựng hình:
+
+```bash
+node engine/render.mjs --spec engine/samples/<ten>/spec.json --out engine/samples/<ten>/<ten>-v1.mp4
+```
+
+## Công thức hình
+
+- Mỗi khái niệm là một đồ vật: đồng xu là tiền, cột là tiền trả theo năm, toà nhà mọc lên từ bãi đất.
+- Liền mạch: một sân khấu, máy quay đẩy tới từng chỗ theo một con đường nối các bệ, không cắt cảnh.
+- Trên hình lúc nào cũng có thứ đang chuyển động.
+- Dọc 1080x1920. Bản giải thích một câu hỏi dài 25–35 giây. Bản giới thiệu skill dài tối đa 90 giây; rút ngắn được nếu anh chê dài.
+- Không đặt menu hay bảng chữ dày, vì khó đọc trên điện thoại.
+- Hình tự vẽ. Không lấy hình, chữ hay mã của mẫu.
+
+## Số liệu
+
+Mọi con số đều phải tính thật và ghi rõ giả định ngay trong kịch bản, ví dụ "vay 2 tỷ, 20 năm, lãi giả định 10%/năm". Có số liệu thị trường thì ghi nguồn kèm tháng.
+
+## Giọng đọc (mặc định, theo nhận xét của anh)
+
+- Người trẻ, năng động, có năng lượng. Mặc định dùng `vieneu`, giọng `Adam bựa`.
+- Đọc liền một hơi mỗi đoạn, không ghép từng câu. Chỗ chuyển cảnh không có khoảng lặng: máy quay đi sang cảnh mới khi câu cũ chưa hết.
+- Lời sôi nổi: mở bằng câu hỏi hoặc chỗ đau, câu ngắn, nhạc nền nhanh.
+- Kiểm bằng cách cho máy nghe lại và đếm số từ sai. Báo cho anh rằng mình không nghe được bằng tai.
+- Báo giấy phép thương mại của giọng. Edge, Supertonic: chưa kiểm. VieNeu: Apache 2.0.
+- Chi tiết chạy: `skills/giong-doc/SKILL.md`.
+
+## Nhận xét thường gặp → sửa gì
+
+| Anh nói | Sửa | Giữ nguyên |
+|---|---|---|
+| "chuyển cảnh, vật thể, bối cảnh tốt nhưng giọng chưa hợp" | Chỉ đổi giọng và lời. Canh lại thời gian hình theo tiếng mới | Hình, chuyển cảnh |
+| "giọng bị ngắt quãng, lỗi khúc chuyển cảnh, không rõ tiếng" | Đọc liền hơi từng đoạn, giảm khoảng nghỉ giữa đoạn còn khoảng 0,3 giây | |
+| "thiếu năng lượng, người xem mệt" | Giọng trẻ hơn, lời sôi nổi hơn, nhạc nhanh hơn | |
+| "tìm skill X luôn" | Tìm skill có sẵn trên máy rồi trên mạng, kiểm giấy phép, không có mới tự viết vào `skills/` | |
+| "nhìn cũng ổn" | Coi như hình đã duyệt, sang bước tiếp theo | Hình |
+| "nhạc to át giọng" | Hạ `music` trong `loi-doc.json` (ví dụ 0.4 xuống 0.2). Chỉ trộn lại, không đọc lại giọng | Giọng, hình, lời |
+| "đoạn X dài, lê thê" | Bỏ nguyên câu trong lời (cắt trên file giọng cũ, không đọc lại), sửa các `shots` trỏ tới câu đã bỏ. Hình đoạn đó ngắn theo, vẫn giữ kiểu hình | Giọng, kiểu hình, các đoạn khác |
+
+**Giữ giọng đã duyệt.** `engine/am-thanh.py` dùng lại giọng đã lưu trong `.giong-luu`. Nếu thư mục mẫu không có `.giong-luu`, chạy lại sẽ đọc lại toàn bộ giọng, nên trước đó phải cắt `giong.wav` thành từng đoạn theo mốc trong spec. Mức hạ nhạc khi có giọng (0.55) và nhịp nhạc (112) đang viết cứng trong code: muốn đổi thì sửa code và nói rõ với anh.
+
+Khi chưa chắc có nên đổi giọng không, gửi 4–5 file giọng mẫu cùng đọc một câu để anh chọn theo số.
+
+## Mỗi lần giao video, báo đủ
+
+1. Đường dẫn file, độ dài, khổ hình.
+2. Nội dung theo từng đoạn, mỗi đoạn một dòng.
+3. Đã đổi gì so với bản trước.
+4. Những gì chưa kiểm: chưa nghe bằng tai, chưa chạy trên Windows, giấy phép giọng, chưa commit.
+5. Một câu hỏi để anh duyệt.
+
+## Còn mở (cần anh quyết)
+
+- Môi trường Windows: chưa kiểm đủ `chrome-headless-shell` cho `render.mjs`. Giọng (`am-thanh.py`) đã chạy được trên Windows ngày 2026-12-24.
+
+## Ranh giới
+
+- Tạo clip hay ảnh bằng AI có tính phí (Kling...): hỏi anh trước.
+- Không deploy. Không commit khi anh chưa duyệt.
+- Cần tải model hoặc mở một tên miền mới (Hugging Face...): báo rõ tên miền và lý do.
+- Không dùng lại tài sản của motionsites, Maptake, PT Film, CS2.
+- Ghi nhớ hiện có: với video BĐS, anh mới duyệt hiệu ứng vệ tinh. Các kiểu khác chỉ là bản thử cho tới khi anh chốt.

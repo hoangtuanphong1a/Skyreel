@@ -11,6 +11,7 @@ import { OrdersModule } from './modules/orders/orders.module';
 import { CrmModule } from './modules/crm/crm.module';
 import { WebsiteSettingsModule } from './modules/website-settings/website-settings.module';
 import { VideoJobsModule } from './modules/video-jobs/video-jobs.module';
+import { ToolsModule } from './modules/tools/tools.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { VideoJobsModule } from './modules/video-jobs/video-jobs.module';
     CrmModule,
     WebsiteSettingsModule,
     VideoJobsModule,
+    ToolsModule,
   ],
   controllers: [AppController],
 })

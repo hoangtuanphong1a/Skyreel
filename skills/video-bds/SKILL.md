@@ -15,7 +15,7 @@ description: Biến ảnh dự án bất động sản do khách gửi thành vi
 4. **Tạo đúng khung hình từ đầu** (9:16 cho Reels/Shorts/TikTok). Không cắt từ ngang.
 5. **Chốt kịch bản trước khi tạo.** Mỗi lần tạo ảnh/clip đều tốn tiền; không tạo thử lung tung.
 
-6. **Không vẽ nhà hay người bằng code.** Nhà ghép từ khối hình học trông giả. Hình phải là ảnh thật, phối cảnh hoặc clip AI. Code chỉ để ghép clip và phủ chữ.
+6. **Không vẽ nhà hay người bằng code.** Nhà ghép từ khối hình học trông giả. Hình phải là ảnh thật, phối cảnh hoặc clip AI. Code chỉ để ghép clip và phủ chữ. **Ngoại lệ (user duyệt 2026-12-24):** video bản đồ 3D (`skills/ban-do-3d`) được dựng nhà bằng code; có phối cảnh thật của chủ đầu tư thì vẫn ưu tiên dùng.
 
 ## Luật chuyển cảnh mượt
 

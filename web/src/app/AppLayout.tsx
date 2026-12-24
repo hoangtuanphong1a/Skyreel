@@ -19,6 +19,7 @@ const NAV: { to: string; label: Key; end?: boolean }[] = [
   { to: '/du-an', label: 'nav.projects' },
   { to: '/mau', label: 'nav.templates' },
   { to: '/tep', label: 'nav.files' },
+  { to: '/cong-cu/lam-net', label: 'nav.tools' },
 ]
 
 function AccountMenu() {

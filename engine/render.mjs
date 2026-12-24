@@ -18,7 +18,7 @@ function args() {
   return o
 }
 
-function chrome() {
+export function chrome() {
   if (process.env.CHROME) return process.env.CHROME
   const base = join(homedir(), '.cache', 'puppeteer', 'chrome-headless-shell')
   for (const v of readdirSync(base).sort().reverse())
@@ -34,10 +34,13 @@ export function resolveAssets(spec, baseDir) {
   const url = (p) => (!p || /^(https?|file|data):/.test(p) ? p : pathToFileURL(isAbsolute(p) ? p : resolve(baseDir, p)).href)
   const s = structuredClone(spec)
   if (s.hero?.img) s.hero.img = url(s.hero.img)
+  if (s.hero?.fg) s.hero.fg = url(s.hero.fg)
+  if (s.hero?.depth) s.hero.depth = url(s.hero.depth)
   if (s.plan?.img) s.plan.img = url(s.plan.img)
   if (s.plan?.floor) s.plan.floor = url(s.plan.floor)
-  for (const r of s.rooms || []) if (r.img) r.img = url(r.img)
+  for (const r of s.rooms || []) { if (r.img) r.img = url(r.img); if (r.depth) r.depth = url(r.depth) }
   for (const l of s.place?.stills?.levels || []) l.img = url(l.img)
+  if (s.map) for (const k of ['data', 'sat']) s.map[k] = url(s.map[k])
   const f = s.place?.frames
   if (f?.pattern) {
     // pattern dạng "frames/f%04d.png": giữ %04d, chỉ đổi phần thư mục
@@ -58,13 +61,15 @@ async function main() {
   const out = resolve(o.out)
   const frames = out.replace(/\.mp4$/i, '') + '.frames'
 
-  const browser = await puppeteer.launch({ executablePath: chrome(), args: ['--allow-file-access-from-files'] })
+  const browser = await puppeteer.launch({ executablePath: chrome(), args: ['--allow-file-access-from-files', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl'] })
   try {
     const page = await browser.newPage()
     await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 })
     await page.evaluateOnNewDocument((s) => { window.SPEC = s }, resolveAssets(spec, dirname(specPath)))
     await page.goto(pathToFileURL(page0).href, { waitUntil: 'networkidle0', timeout: 120000 })
     await page.evaluate(() => document.fonts.ready)
+    // kiểu video nặng (3D) đặt READY = false lúc đầu rồi true khi dựng xong cảnh
+    await page.waitForFunction(() => window.READY !== false, { timeout: 300000 })
 
     const END = await page.evaluate(() => window.END)
     const from = +(o.from || 0), to = Math.min(+(o.to || END), END)
@@ -85,7 +90,9 @@ async function main() {
     await browser.close()
   }
 
-  const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(frames, 'f%04d.png'),
+  // spec.audio: file tiếng cạnh spec.json, cắt đúng đoạn --from/--to
+  const audio = spec.audio && !o.mute ? ['-ss', String(+(o.from || 0)), '-i', resolve(dirname(specPath), spec.audio), '-c:a', 'aac', '-b:a', '192k', '-shortest'] : []
+  const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', join(frames, 'f%04d.png'), ...audio,
     '-c:v', 'libx264', '-crf', '18', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: ['ignore', 'ignore', 'inherit'] })
   if (r.status !== 0) throw new Error('ffmpeg lỗi ' + r.status)
   if (!o.keep) rmSync(frames, { recursive: true, force: true })

@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
+import { isStaffRole } from '../../common/utils/user-role.util';
 
 /** Bảng quy đổi token Claude ra credit. Đọc từ env để admin chỉnh giá không cần sửa code. */
 export interface CreditRates {
@@ -36,8 +37,15 @@ export class CreditsService {
     return u.credits;
   }
 
+  /** Admin và superadmin dùng không giới hạn, đọc quyền từ DB. */
+  async unlimited(userId: number): Promise<boolean> {
+    const u = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { role: true } });
+    return isStaffRole(u.role);
+  }
+
   /** Chặn trước khi gọi agent nếu không đủ credit. */
   async assertCanCall(userId: number): Promise<void> {
+    if (await this.unlimited(userId)) return;
     const bal = await this.balance(userId);
     if (bal < this.rates().minToCall) throw new HttpException(`Không đủ credit (còn ${bal}). Gia hạn hoặc nâng gói để nhờ agent sửa.`, HttpStatus.PAYMENT_REQUIRED);
   }
@@ -46,6 +54,11 @@ export class CreditsService {
   async charge(userId: number, jobId: string, tokensIn: number, tokensOut: number): Promise<number> {
     const cost = creditCost(tokensIn, tokensOut, this.rates());
     if (!cost) return 0;
+    if (await this.unlimited(userId)) {
+      // Không trừ, vẫn ghi token để theo dõi chi phí thật.
+      await this.prisma.creditTx.create({ data: { userId, delta: 0, reason: 'agent-edit', jobId, tokensIn, tokensOut } });
+      return 0;
+    }
     await this.prisma.$transaction([
       this.prisma.user.update({ where: { id: userId }, data: { credits: { decrement: cost } } }),
       this.prisma.creditTx.create({ data: { userId, delta: -cost, reason: 'agent-edit', jobId, tokensIn, tokensOut } }),
