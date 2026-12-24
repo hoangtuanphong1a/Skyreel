@@ -83,6 +83,22 @@ Mọi con số đều phải tính thật và ghi rõ giả định ngay trong k
 | "nhạc to át giọng" | Hạ `music` trong `loi-doc.json` (ví dụ 0.4 xuống 0.2). Chỉ trộn lại, không đọc lại giọng | Giọng, hình, lời |
 | "đoạn X dài, lê thê" | Bỏ nguyên câu trong lời (cắt trên file giọng cũ, không đọc lại), sửa các `shots` trỏ tới câu đã bỏ. Hình đoạn đó ngắn theo, vẫn giữ kiểu hình | Giọng, kiểu hình, các đoạn khác |
 
+### Lệnh sửa ngắn (kiểu người dùng thật gõ)
+
+Người dùng hay gõ lệnh cụt kiểu "chữ to hơn", "bỏ cảnh 3", "giảm nhạc nền" (học từ app Dựng Đi, `research/doi-thu/dung-di.md`). Làm luôn, không hỏi lại, trừ khi lệnh trỏ tới thứ có nhiều cách hiểu (ví dụ có hai "cảnh 3"). Đếm cảnh theo thứ tự `sections` trong `spec.json`, bắt đầu từ 1.
+
+| Lệnh | Sửa ở đâu (kiểu isometric) | Đọc lại giọng? |
+|---|---|---|
+| "chữ to hơn" / "chữ nhỏ lại" | Cỡ chữ đang viết cứng trong `engine/styles/<kiểu>/compose.html`: tiêu đề `.cap h1` 78px, dòng phụ `.cap p` 40px, phụ đề `#sub` 44px. Tăng hoặc giảm khoảng 15%. Phụ đề không được tràn 940px | Không |
+| "bỏ cảnh N" | Xoá đoạn thứ N trong `sections` của `loi-doc.json`, xoá `captions` và `shots` trỏ tới đoạn đó trong `spec.json` | Không (đoạn khác dùng lại giọng đã lưu) |
+| "bỏ câu này" / "bỏ câu ..." | Xoá câu trong `lines` của đoạn đó. Đoạn đó phải đọc lại vì đọc liền hơi cả đoạn | Đoạn đó |
+| "giảm nhạc nền" / "tăng nhạc" | Đổi `music` trong `loi-doc.json` khoảng 0.1 mỗi lần | Không, chỉ trộn lại |
+| "đọc nhanh hơn" / "chậm lại" | Đổi `tempo` khoảng 0.03 mỗi lần | Có, cả bài |
+| "đổi giọng nữ" | Đổi `voice` (ví dụ `Ngọc Huyền`) | Có, cả bài |
+| "sửa chữ X thành Y" | Sửa trong `lines` hoặc `captions` | Nếu sửa lời đọc thì đọc lại đoạn đó |
+
+Sau mỗi lệnh: chạy lại `am-thanh.py` (nó tự dùng lại giọng đã lưu cho đoạn không đổi), render, rồi báo đã đổi gì. Ghép lại 90 giây trên máy yếu mất khoảng 20 phút; sửa nhỏ thì xem trước bằng `--from`/`--to` của `render.mjs`.
+
 **Giữ giọng đã duyệt.** `engine/am-thanh.py` dùng lại giọng đã lưu trong `.giong-luu`. Nếu thư mục mẫu không có `.giong-luu`, chạy lại sẽ đọc lại toàn bộ giọng, nên trước đó phải cắt `giong.wav` thành từng đoạn theo mốc trong spec. Mức hạ nhạc khi có giọng (0.55) và nhịp nhạc (112) đang viết cứng trong code: muốn đổi thì sửa code và nói rõ với anh.
 
 Khi chưa chắc có nên đổi giọng không, gửi 4–5 file giọng mẫu cùng đọc một câu để anh chọn theo số.
