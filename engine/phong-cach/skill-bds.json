@@ -1,0 +1,26 @@
+{
+  "ten": "skill-bds",
+  "nguon": "engine/samples/skill-bds/skill-bds-v3.mp4 (giọng user duyệt 2026-12-24)",
+  "kieu": "isometric",
+  "ghiChu": "Video giải thích dọc 1080x1920: nền xanh nhạt, chữ navy, từ nhấn màu cam. Giọng nam Adam bựa đọc liền mạch, nhạc nền nhỏ. Mỗi cảnh khoảng 6 đến 10 giây theo câu đọc.",
+  "chu": {
+    "--cap-h1": "78px",
+    "--cap-p": "40px",
+    "--sub": "44px",
+    "--chip": "32px",
+    "--note": "30px",
+    "--nen": "#edf6fa",
+    "--muc": "#0b1a3a",
+    "--nhan": "#d9481f",
+    "--phu": "#40557a"
+  },
+  "giong": {
+    "engine": "vieneu",
+    "voice": "Adam bựa",
+    "tempo": 1.02,
+    "sectionGap": 0.32,
+    "music": 0.4,
+    "takes": 4,
+    "say": { "SkyReel": "Xờ-cai Rin" }
+  }
+}

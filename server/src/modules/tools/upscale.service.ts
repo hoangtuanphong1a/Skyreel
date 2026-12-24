@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException, HttpStatus, Injectable, InternalServerErrorException, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, InternalServerErrorException, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -19,7 +19,16 @@ export const isUpscaleModel = (m: unknown): m is UpscaleModel => m === 'photo' |
 
 export interface UpscaleQuote { enabled: boolean; cost: number; credits: number; unlimited: boolean; maxBytes: number; maxSide: number }
 export interface UpscaleFile { buffer: Buffer; mimetype: string; size: number }
-export type Runner = (bin: string, args: string[], timeoutMs: number) => Promise<void>;
+export type Runner = (bin: string, args: string[], timeoutMs: number, onProgress?: (percent: number) => void, signal?: AbortSignal) => Promise<void>;
+export interface UpscaleProgress { state: 'idle' | 'queued' | 'running'; percent: number }
+/** Mã do trình duyệt tự tạo để hỏi tiến độ của đúng lần làm nét đó. */
+export const isTicket = (t: unknown): t is string => typeof t === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(t);
+
+/** Engine in mỗi ô ảnh xong một dòng "12.50%" ra stderr; lấy số cuối cùng trong đoạn vừa nhận. */
+export function lastPercent(chunk: string): number | null {
+  const all = [...chunk.matchAll(/^\s*(\d{1,3}(?:\.\d+)?)%\s*$/gm)];
+  return all.length ? Math.min(100, Number(all[all.length - 1][1])) : null;
+}
 
 /** Đọc rộng/cao từ header PNG, JPEG, WebP. Không nhận ra thì trả null. */
 export function imageSize(b: Buffer): { w: number; h: number } | null {
@@ -49,11 +58,17 @@ export function imageSize(b: Buffer): { w: number; h: number } | null {
 }
 
 /** Chạy engine, giết tiến trình nếu quá thời gian, lỗi khi mã thoát khác 0. */
-const spawnRunner: Runner = (bin, args, timeoutMs) =>
+const spawnRunner: Runner = (bin, args, timeoutMs, onProgress, signal) =>
   new Promise((ok, fail) => {
-    const p = spawn(bin, args, { windowsHide: true });
+    // signal: người dùng bấm dừng thì Node giết tiến trình engine
+    const p = spawn(bin, args, { windowsHide: true, signal });
     let err = '';
-    p.stderr.on('data', (d: Buffer) => { err = (err + d.toString()).slice(-2000); });
+    p.stderr.on('data', (d: Buffer) => {
+      const text = d.toString();
+      err = (err + text).slice(-2000);
+      const pct = lastPercent(text);
+      if (pct !== null) onProgress?.(pct);
+    });
     const timer = setTimeout(() => { p.kill(); fail(new Error('quá thời gian')); }, timeoutMs);
     p.on('error', (e) => { clearTimeout(timer); fail(e); });
     p.on('close', (code) => { clearTimeout(timer); if (code === 0) ok(); else fail(new Error(`engine thoát mã ${code}: ${err}`)); });
@@ -68,6 +83,10 @@ export class UpscaleService {
   /** Tiêm được để test thay engine thật. */
   runner: Runner = spawnRunner;
   private tail: Promise<unknown> = Promise.resolve();
+  /** Tiến độ đang chạy, khóa "userId:ticket"; xóa khi xong hoặc lỗi. */
+  private readonly progressMap = new Map<string, UpscaleProgress>();
+  /** Nút dừng của từng lần làm nét đang chờ hoặc đang chạy, cùng khóa với progressMap. */
+  private readonly stops = new Map<string, AbortController>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -107,7 +126,20 @@ export class UpscaleService {
     return next;
   }
 
-  async run(userId: number, file: UpscaleFile, model: UpscaleModel): Promise<Buffer> {
+  /** Tiến độ một lần làm nét của chính user đó; không có (chưa gửi hoặc đã xong) thì idle. */
+  progress(userId: number, ticket: string): UpscaleProgress {
+    return this.progressMap.get(`${userId}:${ticket}`) ?? { state: 'idle', percent: 0 };
+  }
+
+  /** Dừng lần làm nét của chính user đó (đang chờ lượt thì bỏ lượt, đang chạy thì giết engine). Không trừ credit. */
+  cancel(userId: number, ticket: string): { stopped: boolean } {
+    const c = this.stops.get(`${userId}:${ticket}`);
+    if (!c) return { stopped: false };
+    c.abort();
+    return { stopped: true };
+  }
+
+  async run(userId: number, file: UpscaleFile, model: UpscaleModel, ticket?: string): Promise<Buffer> {
     const ext = MIME_EXT[file.mimetype];
     if (!ext) throw new BadRequestException('Chỉ nhận ảnh JPG, PNG hoặc WebP.');
     if (file.size > UPSCALE_MAX_BYTES) throw new BadRequestException('Ảnh nặng quá 10 MB, thu nhỏ rồi thử lại.');
@@ -120,7 +152,15 @@ export class UpscaleService {
     const acc = await this.account(userId);
     if (!acc.unlimited && acc.credits < cost) throw noCredit(acc.credits, cost);
 
+    const key = ticket ? `${userId}:${ticket}` : null;
+    const track = (p: UpscaleProgress) => { if (key) this.progressMap.set(key, p); };
+    const stop = new AbortController();
+    if (key) this.stops.set(key, stop);
+    const stopped = () => new ConflictException('Đã dừng làm nét. Credit chưa bị trừ.');
+    track({ state: 'queued', percent: 0 });
     return this.queue(async () => {
+      if (stop.signal.aborted) throw stopped();
+      track({ state: 'running', percent: 0 });
       const now = await this.account(userId);
       if (!now.unlimited && now.credits < cost) throw noCredit(now.credits, cost);
       const dir = await mkdtemp(join(tmpdir(), 'skyreel-upscale-'));
@@ -129,8 +169,9 @@ export class UpscaleService {
         const output = join(dir, 'out.png');
         await writeFile(input, file.buffer);
         try {
-          await this.runner(bin, ['-i', input, '-o', output, '-n', MODELS[model], '-s', '4'], this.timeoutMs());
+          await this.runner(bin, ['-i', input, '-o', output, '-n', MODELS[model], '-s', '4'], this.timeoutMs(), (percent) => track({ state: 'running', percent }), stop.signal);
         } catch (e) {
+          if (stop.signal.aborted) throw stopped();
           this.logger.warn(`Làm nét lỗi (user ${userId}): ${e}`);
           throw new InternalServerErrorException('Làm nét không thành công, thử lại sau.');
         }
@@ -149,6 +190,6 @@ export class UpscaleService {
       } finally {
         await rm(dir, { recursive: true, force: true });
       }
-    });
+    }).finally(() => { if (key) { this.progressMap.delete(key); this.stops.delete(key); } });
   }
 }

@@ -38,8 +38,8 @@ App desktop (Windows, Mac) tên Dựng Đi, tên bộ cài là EditorLo. Miễn 
 ## SkyReel học được gì
 
 1. **Sửa bằng lời ngắn** ("chữ to hơn", "bỏ cảnh 3", "giảm nhạc nền") là kiểu lệnh người dùng thật gõ. Đưa đúng các câu này vào bảng "Nhận xét thường gặp" của `skills/quy-trinh-video`, và dùng làm bộ test cho agent sửa video.
-2. **Lưu phong cách từ video mẫu**: sau khi `rea-video` mổ xẻ mẫu, lưu kết quả thành một kiểu trong `engine/styles/` để lần sau chọn lại. Hiện mình làm lại từ đầu mỗi lần.
-3. **Gắn thương hiệu môi giới**: logo, ảnh, tên, hotline lên video. Rẻ để làm, môi giới rất cần.
+2. **Lưu phong cách từ video mẫu**: sau khi `rea-video` mổ xẻ mẫu, lưu kết quả thành một kiểu trong `engine/styles/` để lần sau chọn lại. Hiện mình làm lại từ đầu mỗi lần. Đã làm 2026-12-24: `engine/phong-cach/<tên>.json` (chữ, màu, giọng), video ghi `"phongCach"` là dùng lại; chưa tự rút từ kết quả `rea-video`.
+3. ~~Gắn logo, tên, hotline môi giới lên video~~: bỏ (user 2026-12-24: không cần, tập trung vào mảng video).
 4. **Ranh đất có người xác nhận**: thêm bước "gợi ý ranh, anh xác nhận" vào `skills/ban-do-3d`.
 5. **Gói đăng bài**: xuất kèm thumbnail, tiêu đề, caption. Agent viết được, tốn ít.
 6. **Định vị khác họ**: không đua "miễn phí, chạy trên máy". SkyReel là web, không cài đặt, chạy trên máy chủ (không phụ thuộc máy yếu), số liệu không bịa, giọng và tài sản có giấy phép rõ. Cân nhắc gói miễn phí giới hạn để không thua ngay ở giá.

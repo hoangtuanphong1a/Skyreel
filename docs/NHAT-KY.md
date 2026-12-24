@@ -2,6 +2,52 @@
 
 Mỗi ngày một mục, mới nhất ở trên. Mỗi mục: đã thử gì, kết quả (đã chạy thật hay chỉ là giả định), bài học, sửa skill chỗ nào.
 
+## 2026-12-24 (chiều, tiếp): nâng chất lượng ngôi nhà trong ban-do-3d
+
+**User hỏi:** có cải thiện chất lượng ngôi nhà được không. Sau đó bảo không cần dựng lại video.
+
+**Đã làm:** viết lại phần toà nhà và vật liệu trong `engine/styles/ban-do-3d/compose.html`: mặt tiền có trụ đá, khối kính nhô ra, ban công lùi; kính phản chiếu và có phòng bên trong; đèn đêm thưa; cột đèn đường; cây nhiều tán; nhà xung quanh có gờ mái. Cách dùng ghi trong `skills/ban-do-3d/SKILL.md`, mục "Làm nhà trông thật".
+
+**Đã chạy thật:** ảnh tĩnh ở khoảng 15 mốc, cả ngày, đêm, lúc nhà mọc và lúc nhấc tầng, trên Linux. Chưa render trọn video, chưa chạy trên Windows. `savila-v1.mp4` vẫn là ngôi nhà cũ.
+
+**Còn thiếu:** dáng nhà vẫn tự thiết kế, chưa theo phối cảnh thật của dự án.
+
+## 2026-12-24 (chiều): chế độ "Ảnh mạng" ở tool làm nét
+
+**Vấn đề:** user thử ảnh chế corgi 736×731 (nhoè chuyển động, nén nhiều lần): x4plus ra bết như sơn dầu, mất 101 giây.
+
+**Đã chạy thật (Iris Xe):** cùng ảnh, x4plus 101 giây (bết); thu về 184px rồi x4 8 giây (rõ nhất); x4plus-anime 19 giây và animevideov3 5 giây (vẫn nhoè); thu về 368px 19 giây (lem hơn); thu về 256px 17 giây (rõ hơn hẳn bản cũ). Ảnh so sánh nằm ở scratchpad, không lưu repo.
+
+**Đã làm:** thêm kiểu "Ảnh mạng, ảnh đã mờ": trình duyệt thu cạnh dài về 1/4, không dưới 256 px (`webInputSize`, `shrinkForWeb` trong `web/src/lib/shrinkImage.ts`), rồi gửi lên như ảnh thật; server không đổi. Vitest 13/13, tsc sạch.
+
+**Thử tạo lại ảnh bằng AI (Kling):** Nano Banana chỉ cho hội viên; kling-image-v4_0 báo thiếu credit (tài khoản còn 2). Không bị trừ. User tự thử Gemini web.
+
+**Bài học:** Real-ESRGAN không thêm được chi tiết đã mất; ảnh mạng bị phóng to sẵn thì phải thu về độ phân giải thật trước. Muốn "vẽ lại" phải dùng AI tạo ảnh (trả phí), và với ảnh BĐS có rủi ro bịa chi tiết.
+
+## 2026-12-24 (chiều): tool làm nét có tiến độ %, dán ảnh, xoá ảnh, dừng
+
+**User yêu cầu:** hiệu ứng ảnh hiện dần kiểu Gemini thay chữ "Đang làm nét...", tính % đến khi xong; dán ảnh từ nơi khác; nút xoá để đổi ảnh; nút dừng khi bấm nhầm.
+
+**Đã làm:** server đọc dòng "12.50%" engine Real-ESRGAN in ra stderr (đã chạy thật trên Iris Xe, ảnh nhỏ in 0.00% rồi 50.00%), lưu theo ticket trình duyệt gửi kèm; `GET tools/upscale/progress/:ticket`, `POST tools/upscale/cancel/:ticket` (đang chờ lượt thì bỏ lượt, đang chạy thì giết engine qua AbortSignal, trả 409, không trừ credit). Web: khung `Developing` (ảnh mờ rõ dần theo %, vệt sáng quét chéo, thanh tiến độ, thời gian còn lại ước theo tốc độ), hỏi tiến độ mỗi giây, Ctrl+V dán ảnh, nút X xoá ảnh, nút Dừng thay nút Làm nét khi đang chạy.
+
+**Đã chạy thật:** jest tools 16/16, Vitest UpscalePage 8/8, tsc server và web sạch, API watch nạp đủ route mới. Chưa xem tay hiệu ứng với ảnh thật.
+
+## 2026-12-24 (chiều): thanh trượt so sánh ở tool làm nét
+
+**Đã làm:** `web/src/pages/UpscalePage.tsx`, component `Compare`: kéo thẳng trên ảnh (pointer events) hoặc thanh bên dưới, hiện phần trăm hai bên (Trước N%, Sau M%), nút "Xem 100%" hiện ảnh đúng kích thước thật trong khung cuộn để soi độ nét. Thêm 2 khóa dịch `tool.upscale.zoomIn/zoomOut`.
+
+**Đã chạy thật:** `tsc -b` sạch, Vitest UpscalePage 6/6 (thêm test thanh kéo đổi phần trăm). Chưa xem tay trên trình duyệt với ảnh làm nét thật.
+
+## 2026-12-24 (chiều): lưu phong cách từ video mẫu
+
+**User yêu cầu:** lưu phong cách từ video mẫu vào engine (ý học từ Dựng Đi, `research/doi-thu/dung-di.md`).
+
+**Đã làm:** thư mục `engine/phong-cach/` (README + `skill-bds.json` lấy từ bản skill-bds-v3 đã duyệt giọng). Spec và `loi-doc.json` ghi `"phongCach": "<tên>"` thì `render.mjs`, `anh-tinh.mjs` lấy kiểu dựng và biến CSS, `am-thanh.py` lấy giọng mặc định; khóa ghi thẳng trong file luôn thắng. Kiểu `isometric` đổi cỡ chữ và 4 màu sang `var(--...)` có giá trị mặc định cũ. Skill `quy-trinh-video` thêm mục "Phong cách đã lưu" và bước 6.
+
+**Đã chạy thật:** render đoạn 40–40,2 giây của skill-bds ba lần trên Windows: spec gốc, spec dùng phong cách (giống hệt từng điểm ảnh, PSNR vô cực), spec ghi đè chữ 110px và màu nhấn xanh (khung hình đổi đúng). Hàm gộp giọng thử riêng, không đọc giọng thật.
+
+**Chưa làm:** các kiểu `can-ho`, `can-ho-bay`, `ban-do-3d` chưa đọc biến CSS. Chưa có lệnh tự rút phong cách từ kết quả `rea-video`; hiện viết tay file JSON.
+
 ## 2026-12-24 (chiều): nghiên cứu các kiểu bản đồ vệ tinh, viết lại skill ban-do-3d
 
 **User nhận xét:** đánh giá rất cao video Savila, muốn nhiều kiểu bản đồ vệ tinh khác nhau, nghiên cứu trước chứ chưa làm video. Sẽ xin dự án có thật để không bị lặp. Hỏi vì sao nhà trong video mẫu trông thật.

@@ -4,7 +4,7 @@ import type { ConfigService } from '@nestjs/config';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { imageSize, UpscaleService } from './upscale.service';
+import { imageSize, isTicket, lastPercent, UpscaleService } from './upscale.service';
 
 function png(w: number, h: number): Buffer {
   const b = Buffer.alloc(33);
@@ -149,5 +149,59 @@ describe('UpscaleService', () => {
     });
     await Promise.all([svc.run(1, file(png(10, 10)), 'photo'), svc.run(2, file(png(10, 10)), 'photo')]);
     expect(peak).toBe(1);
+  });
+
+  it('đọc tiến độ engine: lấy dòng phần trăm cuối, bỏ dòng thông tin GPU', () => {
+    expect(lastPercent('[0 Intel] fp16-p/s/a=1/1/1\n0.00%\n')).toBe(0);
+    expect(lastPercent('4.17%\n8.33%\n')).toBeCloseTo(8.33);
+    expect(lastPercent('queueC=1[1]\n')).toBeNull();
+  });
+
+  it('tiến độ theo ticket: chạy thì báo %, xong thì về idle, user khác không xem được', async () => {
+    const svc = make();
+    let seen: unknown;
+    svc.runner = jest.fn(async (_b: string, args: string[], _t: number, onProgress?: (p: number) => void) => {
+      onProgress?.(37.5);
+      seen = [svc.progress(1, 'ticket-abc1'), svc.progress(2, 'ticket-abc1')];
+      writeFileSync(args[args.indexOf('-o') + 1], 'X');
+    });
+    await svc.run(1, file(png(10, 10)), 'photo', 'ticket-abc1');
+    expect(seen).toEqual([{ state: 'running', percent: 37.5 }, { state: 'idle', percent: 0 }]);
+    expect(svc.progress(1, 'ticket-abc1')).toEqual({ state: 'idle', percent: 0 });
+  });
+
+  it('ticket hợp lệ: chữ, số, gạch ngang, 8 đến 64 ký tự', () => {
+    expect(isTicket('ab12-cd34')).toBe(true);
+    expect(isTicket('short')).toBe(false);
+    expect(isTicket('../etc/passwd')).toBe(false);
+  });
+
+  it('dừng giữa chừng: giết engine, báo 409, không trừ credit; user khác không dừng được', async () => {
+    const svc = make();
+    let others: unknown;
+    svc.runner = jest.fn((_b: string, _a: string[], _t: number, _p?: (n: number) => void, signal?: AbortSignal) => new Promise<void>((_ok, fail) => {
+      others = svc.cancel(2, 'ticket-stop1');
+      signal?.addEventListener('abort', () => fail(new Error('killed')));
+      expect(svc.cancel(1, 'ticket-stop1')).toEqual({ stopped: true });
+    }));
+    await expect(svc.run(1, file(png(10, 10)), 'photo', 'ticket-stop1')).rejects.toThrow('Đã dừng');
+    expect(others).toEqual({ stopped: false });
+    expect(tx.user.updateMany).not.toHaveBeenCalled();
+    expect(svc.cancel(1, 'ticket-stop1')).toEqual({ stopped: false });
+  });
+
+  it('dừng lúc đang chờ lượt: không chạy engine', async () => {
+    const svc = make();
+    let release!: () => void;
+    const first = jest.fn((_b: string, args: string[]) => new Promise<void>((ok) => { release = () => { writeFileSync(args[args.indexOf('-o') + 1], 'X'); ok(); }; }));
+    svc.runner = first;
+    const a = svc.run(1, file(png(10, 10)), 'photo', 'ticket-aaaa1');
+    const b = svc.run(2, file(png(10, 10)), 'photo', 'ticket-bbbb2');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(svc.cancel(2, 'ticket-bbbb2')).toEqual({ stopped: true });
+    release();
+    await a;
+    await expect(b).rejects.toThrow('Đã dừng');
+    expect(first).toHaveBeenCalledTimes(1);
   });
 });

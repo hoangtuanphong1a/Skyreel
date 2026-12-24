@@ -50,10 +50,20 @@ export function resolveAssets(spec, baseDir) {
   return s
 }
 
+// spec.phongCach = tên file trong engine/phong-cach/: lấy kiểu video và biến CSS đã lưu từ video mẫu.
+// Giá trị ghi thẳng trong spec luôn thắng giá trị của phong cách.
+export function withPreset(spec) {
+  if (!spec.phongCach) return spec
+  const f = join(here, 'phong-cach', spec.phongCach + '.json')
+  if (!existsSync(f)) throw new Error(`Không có phong cách "${spec.phongCach}"`)
+  const p = JSON.parse(readFileSync(f, 'utf8'))
+  return { ...spec, style: spec.style || p.kieu, css: { ...(p.chu || {}), ...(spec.css || {}) } }
+}
+
 async function main() {
   const o = args()
   const specPath = resolve(o.spec)
-  const spec = JSON.parse(readFileSync(specPath, 'utf8'))
+  const spec = withPreset(JSON.parse(readFileSync(specPath, 'utf8')))
   const style = spec.style || 'can-ho'
   const page0 = join(here, 'styles', style, 'compose.html')
   if (!existsSync(page0)) throw new Error(`Không có kiểu video "${style}"`)

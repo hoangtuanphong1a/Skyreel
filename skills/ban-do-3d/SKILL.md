@@ -5,7 +5,7 @@ description: Quy trình trọn vẹn làm video dọc từ bản đồ vệ tinh
 
 # Video bản đồ vệ tinh
 
-Kết quả: MP4 1080x1920, khoảng 60 giây, có giọng đọc. Mẫu chạy được và đã được user khen: `engine/samples/savila/`. Nghiên cứu đầy đủ (nguồn ảnh, luật, kiểu): `research/ban-do-ve-tinh/NGHIEN-CUU.md`.
+Kết quả: MP4 1080x1920, khoảng 60 giây, có giọng đọc. Mẫu chạy được: `engine/samples/savila/` (user khen; `savila-v1.mp4` dựng bằng ngôi nhà cũ, code ngôi nhà đã nâng sau đó và chưa dựng lại video). Nghiên cứu đầy đủ (nguồn ảnh, luật, kiểu): `research/ban-do-ve-tinh/NGHIEN-CUU.md`.
 
 ## 1. Xin thông tin thật, chưa làm video vội
 
@@ -72,15 +72,28 @@ Vệ tinh toàn thành phố, vùng tô sáng có tên, khu đất sáng lên, t
 
 ## Làm nhà trông thật
 
-So khung hình video mẫu với Savila v1, mẫu hơn ở năm điểm. Bản sau phải làm:
+Ngôi nhà Savila đã được nâng ngày 2026-12-24 trong `compose.html`. Dùng lại các vật liệu có sẵn, đừng quay về màu phẳng:
 
-1. Mặt tiền không đều: trụ đứng, ban công thụt vào, góc bo, mảng vật liệu khác nhau. Dựng theo phối cảnh, đừng lặp một ô cửa.
-2. Vật liệu: kính sẫm phản chiếu trời, tường có vân. Không dùng màu phẳng.
-3. Đèn đêm: bật lác đác, mỗi phòng sáng khác nhau, có đèn đường hắt xuống. Savila v1 bật quá nhiều và mặt đường bị cam.
-4. Bóng mềm ở chân nhà và gầm ban công, màu chung trầm hơn.
-5. Cây có tán lá và nhiều sắc xanh, nhà xung quanh có gờ mái.
+| Hàm | Cho cái gì |
+|---|---|
+| `glassMat(màu khung, {H, R, D, M, L, C, O, P, T})` | Kính: phản chiếu trời, phòng có chiều sâu phía sau, rèm. `H` cao tầng, `R` rộng phòng, `M` rộng ô kính, `L` tỉ lệ phòng bật đèn, `C` tỉ lệ có rèm, `O` độ lùi dưới ban công, `P` độ sáng đèn, `T` màu kính |
+| `stoneMat(màu, rộng tấm, cao tấm, sáng đêm)` | Đá ốp có đường ghép và vân |
+| `woodMat`, `waterMat`, `bronze`, `terra`, `led`, `rail` | Sàn gỗ, hồ bơi, lam đồng, lam gốm, dải đèn, lan can kính |
+| `ring`, `along`, `slab`, `wall`, `box`, `inst` | Viền, thanh đứng dọc chu vi, sàn, vách, khối, khối lặp |
 
-Có phối cảnh thật thì chèn vào đoạn khoe toà nhà và tiện ích. Luật "không vẽ nhà bằng code" của `video-bds` được miễn cho skill này (user duyệt 2026-12-24).
+Nguyên tắc:
+
+1. Mặt tiền không đều. Chia tháp thành trụ đá suốt chiều cao, khối kính nhô ra (`GA`, `PI` là vị trí tính bằng mét), phần còn lại là ban công thụt vào.
+2. Đèn đêm thưa: căn hộ khoảng 0,3 đến 0,4, khối thương mại khoảng 0,9. Đường sáng theo từng cột đèn, không phủ cam cả mặt đường.
+3. Đất trống giảm màu, nắng ấm, bớt ánh sáng đều để bóng rõ.
+4. Mỗi tầng phải có nắp, vì lúc nhà đang mọc hoặc đang nhấc nóc sẽ nhìn thấy bên trong.
+5. Đổi vật liệu xong phải chụp cả ngày, đêm, lúc nhà mọc và lúc nhấc tầng. Ban đêm xem thêm nhà phố xung quanh có bị tối đen không.
+
+6. Trời sáng sang tối là một khoảnh khắc đáng khoe: đặt `sky` để trời tối trong 3 đến 4 giây khi máy quay đang đứng gần toà nhà, không phải lúc đang nhìn bản đồ. `night` 0,5 là hoàng hôn.
+7. Lên đèn theo thứ tự: cửa hàng, đèn đường, rồi từng phòng lệch nhau. Trong `glassMat`, `W` là lúc bắt đầu bật, `V` là độ lệch giữa các phòng. Đèn ở xa tự mờ đi để không tranh với toà nhà.
+8. Chiều sâu: bóng khe kẽ (`shade3`, chỉ chạy khi máy quay gần), sương mờ phía xa, cây ở gần làm lớp trước, quầng sáng nhẹ quanh đèn.
+
+Vật liệu chỉ làm nhà bớt giả. Muốn giống đúng dự án thì phải có phối cảnh. Có phối cảnh thật thì chèn vào đoạn khoe toà nhà và tiện ích. Luật "không vẽ nhà bằng code" của `video-bds` được miễn cho skill này (user duyệt 2026-12-24).
 
 ## Lỗi đã gặp
 

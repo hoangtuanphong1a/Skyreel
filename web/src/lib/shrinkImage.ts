@@ -25,3 +25,27 @@ export async function shrinkForLibrary(blob: Blob, name: string): Promise<File> 
   if (!out) throw new Error('Không nén được ảnh')
   return new File([out], name.replace(/\.[^.]+$/, '') + '-net.jpg', { type: 'image/jpeg' })
 }
+
+/** Ảnh tải trên mạng thường đã bị phóng to và nén nhiều lần, ít chi tiết thật hơn kích thước khung.
+ *  Thu cạnh dài về 1/4 (không dưới 256 px) rồi phóng x4: ảnh ra bằng cỡ gốc nhưng sạch hơn hẳn và nhanh hơn nhiều. */
+export const WEB_MIN_SIDE = 256
+export function webInputSize(w: number, h: number): { w: number; h: number } {
+  const long = Math.max(w, h)
+  return fitSize(w, h, Math.max(Math.min(long, WEB_MIN_SIDE), Math.round(long / 4)))
+}
+
+/** Thu nhỏ ảnh theo webInputSize (lọc chất lượng cao của trình duyệt), trả PNG để không nén thêm lần nữa. */
+export async function shrinkForWeb(file: File): Promise<File> {
+  const src = await createImageBitmap(file)
+  const { w, h } = webInputSize(src.width, src.height)
+  src.close()
+  const bmp = await createImageBitmap(file, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' })
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  canvas.getContext('2d')!.drawImage(bmp, 0, 0)
+  bmp.close()
+  const out = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/png'))
+  if (!out) throw new Error('Không thu nhỏ được ảnh')
+  return new File([out], file.name.replace(/\.[^.]+$/, '') + '.png', { type: 'image/png' })
+}

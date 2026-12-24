@@ -26,7 +26,7 @@ Mỗi vòng chỉ đổi đúng thứ anh nhận xét. Thứ anh đã khen thì 
 | 3. Bản thử không tiếng | Dựng hình và nhịp trước, chưa giọng, chưa nhạc | `engine/samples/<ten>/<ten>-v1.mp4` + `spec.json` | Có: hỏi hình và nhịp đã ưng chưa |
 | 4. Lời + giọng + nhạc | Viết lời, đọc bằng skill `giong-doc`, canh hình theo tiếng, thêm phụ đề và nhạc | `<ten>-v2.mp4`, `loi-doc.json` | Có |
 | 5. Sửa theo nhận xét | Tra bảng "Nhận xét thường gặp", sửa đúng phần bị chê, lên số phiên bản | `<ten>-v3.mp4` ... | Có |
-| 6. Lưu | Video, spec, mã vào `engine/`, ghi `docs/NHAT-KY.md`. Chỉ commit khi anh duyệt | | |
+| 6. Lưu | Video, spec, mã vào `engine/`, ghi `docs/NHAT-KY.md`. Anh duyệt hình và giọng thì lưu phong cách (xem "Phong cách đã lưu"). Chỉ commit khi anh bảo | `engine/phong-cach/<ten>.json` | |
 
 Video giải thích hoặc giới thiệu skill: anh chưa chọn chủ đề mà bảo làm tiếp thì làm theo chủ đề mình đề xuất và nói rõ là đã tự chọn. Video BĐS: không tự chọn.
 
@@ -100,6 +100,8 @@ Người dùng hay gõ lệnh cụt kiểu "chữ to hơn", "bỏ cảnh 3", "gi
 Sau mỗi lệnh: chạy lại `am-thanh.py` (nó tự dùng lại giọng đã lưu cho đoạn không đổi), render, rồi báo đã đổi gì. Ghép lại 90 giây trên máy yếu mất khoảng 20 phút; sửa nhỏ thì xem trước bằng `--from`/`--to` của `render.mjs`.
 
 **Giữ giọng đã duyệt.** `engine/am-thanh.py` dùng lại giọng đã lưu trong `.giong-luu`. Nếu thư mục mẫu không có `.giong-luu`, chạy lại sẽ đọc lại toàn bộ giọng, nên trước đó phải cắt `giong.wav` thành từng đoạn theo mốc trong spec. Mức hạ nhạc khi có giọng (0.55) và nhịp nhạc (112) đang viết cứng trong code: muốn đổi thì sửa code và nói rõ với anh.
+
+**Phong cách đã lưu.** Mỗi video được duyệt (hoặc mẫu anh gửi đã mổ xẻ ở bước 1) có thể lưu thành `engine/phong-cach/<ten>.json`: kiểu dựng, cỡ chữ và màu (khóa `chu`, biến CSS), giọng (khóa `giong`: engine, voice, tempo, sectionGap, music, takes, say) và một đoạn `ghiChu` tả bằng lời những gì chưa thành thông số (nhịp cảnh, cách chuyển). Video sau chỉ cần ghi `"phongCach": "<ten>"` trong cả `spec.json` và `loi-doc.json`; khóa ghi thẳng trong hai file đó thắng phong cách, nên đổi riêng cho một video thì ghi đè tại chỗ. Anh nói "làm giống video X" thì tìm phong cách của X trước; chưa có thì lưu từ video X rồi mới làm. Hiện chỉ kiểu `isometric` đọc biến chữ và màu; kiểu khác muốn dùng thì phải đổi CSS của kiểu đó sang `var(--...)`. Danh sách khóa ở `engine/phong-cach/README.md`.
 
 Khi chưa chắc có nên đổi giọng không, gửi 4–5 file giọng mẫu cùng đọc một câu để anh chọn theo số.
 

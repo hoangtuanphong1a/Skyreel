@@ -150,9 +150,20 @@ def bed(n, seed=7):
     return out * f
 
 
+def with_preset(cfg):
+    """loi-doc.json có "phongCach": lấy giọng đã lưu ở engine/phong-cach/<tên>.json; khóa ghi trong loi-doc thắng."""
+    if not cfg.get("phongCach"):
+        return cfg
+    f = Path(__file__).parent / "phong-cach" / (cfg["phongCach"] + ".json")
+    if not f.exists():
+        sys.exit(f"Không có phong cách {cfg['phongCach']}")
+    g = json.loads(f.read_text("utf8")).get("giong", {})
+    return {**g, **cfg, "say": {**g.get("say", {}), **cfg.get("say", {})}}
+
+
 def main():
     d = Path(sys.argv[1])
-    cfg = json.loads((d / "loi-doc.json").read_text("utf8"))
+    cfg = with_preset(json.loads((d / "loi-doc.json").read_text("utf8")))
     spec = json.loads((d / "spec.json").read_text("utf8")) if (d / "spec.json").exists() else {}
     if len(sys.argv) > 2:  # chỉ đọc trước vài đoạn (để chạy song song), không ghi gì khác
         cfg["sections"] = [x for x in cfg["sections"] if x["id"] in sys.argv[2].split(",")]

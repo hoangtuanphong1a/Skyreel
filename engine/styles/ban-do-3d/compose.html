@@ -55,7 +55,7 @@ canvas#gl{position:absolute;inset:0}
 #src{position:absolute;left:0;right:0;top:1862px;text-align:center;font-weight:600;font-size:17px;white-space:nowrap;color:rgba(255,255,255,.62)}
 #chip{position:absolute;top:112px;left:50%;transform:translateX(-50%);font-weight:600;font-size:27px;padding:7px 22px;border-radius:30px;background:rgba(6,20,30,.55);border:1.5px solid rgba(255,255,255,.35)}
 </style></head><body>
-<canvas id="gl" width="1080" height="1920"></canvas>
+<canvas id="gl" width="1080" height="1920"></canvas><canvas id="bloom" width="270" height="480" style="position:absolute;inset:0;width:1080px;height:1920px;mix-blend-mode:screen;pointer-events:none"></canvas>
 <div class="full" id="vig"></div><div class="full" id="shade"></div>
 <div class="full" id="pins"></div><div class="full" id="cards"></div><div class="full" id="heads"></div>
 <div id="chip"></div><div id="sub"></div><div id="src"></div>
@@ -109,11 +109,70 @@ const hemi = new T.HemisphereLight(0xffffff, 0x8a8f80, 1), sun = new T.Direction
 S.add(hemi, sun, sun.target); S.fog = new T.Fog(0x9fb4c0, 2000, 16000)
 const [SX, SN] = SPEC.site.at, ANG = SPEC.site.angle * Math.PI / 180
 sun.position.set(SX - 330, 460, -SN + 260); sun.target.position.set(SX, 0, -SN)
-sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -330, right: 330, top: 330, bottom: -330, near: 50, far: 1100 }); sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0006; sun.shadow.normalBias = .5
+sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -330, right: 330, top: 330, bottom: -330, near: 50, far: 1100 }); sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0006; sun.shadow.normalBias = .35; sun.shadow.radius = 2.2
 const sky = new T.Mesh(new T.SphereGeometry(30000, 24, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { a: { value: new T.Color() }, b: { value: new T.Color() } }, vertexShader: 'varying float h;void main(){h=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying float h;uniform vec3 a,b;void main(){gl_FragColor=vec4(mix(a,b,smoothstep(0.,.38,h)),1.);\n#include <colorspace_fragment>\n}' }))
 sky.renderOrder = -100; S.add(sky)
 
+// ---------- vật liệu: kính có phòng bên trong và phản chiếu, đá, gỗ, nước, lá ----------
+const G0 = { uN: { value: 0 }, uA: { value: new T.Color() }, uB: { value: new T.Color() }, uS: { value: new T.Vector3() } } // đêm, chân trời, đỉnh trời, hướng nắng
+G0.uS.value.copy(sun.position).sub(sun.target.position).normalize()
+const LIB = `
+uniform float uN;uniform vec3 uA,uB,uS;varying vec3 vWP,vWN,vOP,vON;varying vec2 vM;
+float h1(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
+float line(float x,float p,float w){float d=abs(fract(x/p+.5)-.5)*p,a=max(fwidth(x),1e-4);return clamp((w*.5-d)/a+.5,0.,1.)*min(1.,w/a+.25);}
+vec3 skyc(vec3 r){float az=atan(r.x,r.z)*9.,k=.03+.09*h1(vec2(floor(az),3.))+.04*h1(vec2(floor(az*2.7),9.));vec3 c=mix(uA,uB,smoothstep(0.,.55,r.y));c+=(1.-uN)*.16*smoothstep(.5,.85,vn(r.xz/(abs(r.y)+.12)*1.6));vec3 g=mix(uA*.32+vec3(.02,.03,.02),uA*.18,uN);vec3 o=mix(g,c,smoothstep(k-.012,k+.012,r.y));return o+uN*(vec3(.035,.06,.13)+vec3(.10,.085,.10)*smoothstep(.45,0.,abs(r.y-.08)));}
+`
+/** gắn mã GLSL vào MeshLambertMaterial: color = màu nền, emit = phần tự sáng */
+function patch(m, body, u = {}) {
+  m.onBeforeCompile = (h) => {
+    Object.assign(h.uniforms, G0, u)
+    h.vertexShader = h.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP,vWN,vOP,vON;varying vec2 vM;attribute vec2 met;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 ip=vec4(transformed,1.);vec3 iN=normal;\n#ifdef USE_INSTANCING\nip=instanceMatrix*ip;iN=mat3(instanceMatrix)*iN;\n#endif\nvOP=ip.xyz;vON=iN;vWP=(modelMatrix*ip).xyz;vWN=mat3(modelMatrix)*iN;vM=met;')
+    h.fragmentShader = h.fragmentShader.replace('#include <common>', '#include <common>\n' + LIB + Object.keys(u).map((k) => `uniform ${u[k].value.isColor ? 'vec3' : 'float'} ${k};`).join(''))
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{vec3 emit=vec3(0.),color=diffuseColor.rgb;' + body + '\ndiffuseColor.rgb=color;totalEmissiveRadiance+=emit;}')
+  }
+  m.customProgramCacheKey = () => body; return m
+}
+const V = (v) => ({ value: typeof v === 'string' ? new T.Color(v) : v })
+// uv "met" tính bằng mét: x dọc vách, y theo chiều cao. Phòng sau kính tính bằng phép chiếu tia nên có chiều sâu thật khi máy quay đi.
+const GLASS = `
+vec3 Vd=normalize(vWP-cameraPosition),N=normalize(vWN);if(dot(Vd,N)>0.)N=-N;vec3 Tn=cross(vec3(0,1,0),N);
+float y=mod(vM.y,uH),fl=floor(vM.y/uH);vec2 rm=vec2(floor(vM.x/uR),fl);float hr=h1(rm+7.7),hq=h1(rm*1.7+31.);
+vec3 p=vec3(mod(vM.x,uR),y,0.),d=vec3(dot(Vd,Tn),Vd.y,max(-dot(Vd,N),.02));
+float tx=((d.x>0.?uR:0.)-p.x)/(abs(d.x)<1e-4?1e-4:d.x),ty=((d.y>0.?uH:0.)-p.y)/(abs(d.y)<1e-4?1e-4:d.y),tz=uD/d.z,tt=min(tx,min(ty,tz));vec3 q=p+d*tt;
+vec3 al;if(tt==ty)al=d.y>0.?vec3(.86,.83,.78):vec3(.36,.25,.16);else{al=mix(vec3(.72,.66,.57),vec3(.55,.42,.3),step(.6,hq));if(tt==tz){float fx=q.x/uR;al*=1.-.6*step(q.y,.95)*step(.2+hq*.2,fx)*step(fx,.62+hq*.25);al=mix(al,vec3(.3,.34,.36)+hq*.3,step(abs(fx-.45),.14)*step(abs(q.y-1.75),.38));}}
+float fall=1./(1.+q.z*q.z*.05),on=step(hr,uL)*(.45+.55*fract(hq*7.3))*mix(1.,.38,smoothstep(260.,900.,distance(vWP,cameraPosition)))*smoothstep(0.,.05,uN-uW-fract(hq*41.)*uV);
+vec3 lampc=mix(vec3(1.,.7,.4),vec3(1.,.88,.7),fract(hr*13.));
+vec3 inn=al*((1.-uN)*.12*mix(1.,.25,q.z/uD)*mix(uA,vec3(1.),.4)+on*lampc*2.7*fall*uP*(.6+.7*smoothstep(uH*.3,uH,q.y))+uN*vec3(.012,.018,.035));
+if(tt==ty&&d.y>0.)inn+=on*lampc*3.4*smoothstep(.75,.35,length(vec2(q.x-uR*.5,q.z-1.6)));
+float cx=mod(vM.x,uR)/uR,cu=fract(hq*19.)*.42*step(fract(hr*29.),uC),ct=max(step(cx,cu),step(1.-cu*.8,cx));
+float t2=uD*.42/d.z;if(t2<tt){vec3 m=p+d*t2;float fx=m.x/uR,g1=fract(hq*53.),c1=.25+g1*.4;
+float ob=step(abs(fx-c1),.17)*step(m.y,.8)+step(abs(fx-c1-.02),.12)*step(m.y,1.05)+step(length((vec2(m.x-uR*(c1+.27),m.y-1.62))*vec2(1.,.8)),.13)+step(abs(m.x-uR*(c1+.27)),.2)*step(m.y,1.45)*step(.45,g1)+step(abs(m.x-uR*(c1-.22)),.03)*step(m.y,1.6)*step(g1,.7);
+inn=mix(inn,inn*vec3(.3,.24,.2),min(ob,1.));inn+=on*lampc*3.*step(length((vec2(m.x-uR*(c1-.22),m.y-1.72))*vec2(1.,1.5)),.24)*step(g1,.7);}
+if(tt==tz)inn*=1.-.45*step(.5,fract(hq*7.))*step(q.y,2.3)*(max(line(q.y,.42,.05),.35*step(.5,h1(floor(vec2(q.x/.3,q.y/.42))+rm))));
+vec3 cloth=vec3(.8,.77,.7)*(.72+.28*sin(vM.x*24.));inn=mix(inn,cloth*((1.-uN)*.15*uA+on*lampc*1.25*uP+uN*vec3(.01,.014,.025)),ct*.92);
+vec2 pane=vec2(floor(vM.x/uM),fl);vec3 Nj=normalize(N+Tn*(h1(pane)-.5)*.035+vec3(0,(h1(pane+5.)-.5)*.03,0)),Rf=reflect(Vd,Nj);
+vec3 rf=skyc(Rf);float up=(uH-y)/max(Rf.y,.001)*max(dot(Rf,N),0.);if(Rf.y>0.)rf=mix(rf,mix(vec3(.2,.19,.18)*uA,vec3(.022,.034,.07)+uN*uL*.05*vec3(1.,.7,.4),uN),smoothstep(uO+.25,uO-.25,up));
+float c0=1.-abs(dot(Vd,N)),F=mix(.2,1.,c0*c0*c0*c0*c0)+.1*c0;F*=mix(1.12,.95,uN);
+F*=1.-.72*min(on*1.6,1.);vec3 gl=mix(inn*mix(uT,vec3(1.),min(on*1.5,1.)),rf*mix(uT*vec3(.62,.72,.84),mix(vec3(1.),uT,.35),uN),F);gl+=(1.-uN)*vec3(1.,.86,.62)*pow(max(dot(Rf,uS),0.),300.)*1.1;
+gl*=mix(.62,1.,smoothstep(0.,.9,(uH-y)/max(uO,.2)));
+`
+const GU = (o) => { const u = {}; for (const [k, v] of Object.entries({ H: 3.5, R: 5.2, D: 5.5, M: 1.3, L: .4, C: .5, O: 1.5, P: 1, W: .3, V: .55, T: '#b9ced6', ...o })) u['u' + k] = V(v); return u }
+const glassMat = (frame, o, w = .07) => patch(new T.MeshLambertMaterial({ color: frame, side: T.DoubleSide }), GLASS + `
+float fr=max(line(vM.x,uM,${w.toFixed(3)}),max(line(vM.x,uR,${(w * 2.4).toFixed(3)}),step(y,.16)+step(uH-.55,y)*step(y,uH-.47)));fr=min(fr,1.);emit=gl*(1.-fr);color*=fr;`, GU(o))
+const stoneMat = (c, sx, sy, up = 0, o = {}) => patch(new T.MeshLambertMaterial({ color: c, ...o }), `
+vec3 n=abs(normalize(vON));vec2 a=n.y>.6?vOP.xz:(n.x>n.z?vOP.zy:vOP.xy);vec2 id=floor(a/vec2(${sx.toFixed(2)},${sy.toFixed(2)})+.5);
+float j=max(line(a.x,${sx.toFixed(2)},.035),line(a.y,${sy.toFixed(2)},.035));color*=(.88+.17*h1(id))*(.93+.14*vn(a*vec2(1.7,5.)))*(1.-.38*j);
+${up ? `if(n.y<.5)emit+=color*vec3(1.,.66,.36)*uN*${up.toFixed(2)}*${up < .2 ? '1.' : 'exp(-mod(vOP.y,20.)*.45)'};` : ''}`)
+const woodMat = (c) => patch(new T.MeshLambertMaterial({ color: c }), `float k=vOP.z;color*=(.8+.3*h1(vec2(floor(k/.24+.5),floor(vOP.x/3.1+h1(vec2(floor(k/.24+.5),2.))*3.))))*(1.-.45*line(k,.24,.03));`)
+const waterMat = () => patch(new T.MeshLambertMaterial({ color: 0x0c4f63 }), `
+vec2 a=vWP.xz;float w1=vn(a*1.3),w2=vn(a*2.9+7.);vec3 N=normalize(vec3((w1-.5)*.16+(w2-.5)*.1,1.,(w2-w1)*.14)),Vd=normalize(vWP-cameraPosition),r=reflect(Vd,N);float c=1.-abs(dot(Vd,N));
+float til=max(line(a.x,1.2,.05),line(a.y,1.2,.05));float ca=pow(1.-abs(vn(a*1.1+w2)-.5)*2.,6.);
+color=mix(vec3(.03,.27,.34),vec3(.08,.44,.5),ca*.6)*(1.-.15*til);emit=color*uN*(.75+.5*ca);emit+=skyc(vec3(r.x,abs(r.y),r.z))*(.06+.94*c*c*c*c*c)*.9;color*=.8;`)
+
 // ---------- mặt đất: vẽ bản đồ lên canvas ----------
+const lamps = [] // [x, n, hướng ra lòng đường]
 const RW = { motorway: 16, trunk: 12, primary: 12, secondary: 12, tertiary: 11, residential: 8, unclassified: 8, living_street: 7, service: 5, footway: 2.4, path: 2, pedestrian: 4, steps: 2, cycleway: 2.5 }
 const [bx0, bn0, bx1, bn1] = C.satBounds
 function noise(size, cell, a, r) {
@@ -126,12 +185,12 @@ function ground(x0, n0, w, px, lvl) {
   const g = c.getContext('2d'), k = px / w, X = (x) => (x - x0) * k, Y = (n) => px - (n - n0) * k
   const path = (pts, close) => { g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](X(p[0]), Y(p[1]))); if (close) g.closePath() }
   const near = (p, m = 40) => p.some((q) => q[0] > x0 - m && q[0] < x0 + w + m && q[1] > n0 - m && q[1] < n0 + w + m)
-  g.imageSmoothingQuality = 'high'; g.filter = lvl ? 'saturate(1.25) brightness(1.18)' : 'none'
+  g.imageSmoothingQuality = 'high'; g.filter = lvl ? 'saturate(.62) brightness(1.05)' : 'none'
   const sx = satImg.width / (bx1 - bx0), sy = satImg.height / (bn1 - bn0)
   g.drawImage(satImg, (x0 - bx0) * sx, (bn1 - n0 - w) * sy, w * sx, w * sy, 0, 0, px, px); g.filter = 'none'
   const r = seed(7)
   g.globalCompositeOperation = 'overlay'
-  for (const [cell, al] of [[2.2, .5], [.55, .45], [9, .35]]) { const nz = noise(512, 1, 230, r); g.globalAlpha = al; g.save(); const s = cell * k / 3; g.scale(s, s); g.fillStyle = g.createPattern(nz, 'repeat'); g.fillRect(0, 0, px / s, px / s); g.restore() }
+  for (const [cell, al] of lvl ? [[2.2, .22], [.55, .3], [9, .2]] : [[2.2, .3], [.55, .3], [9, .3]]) { const nz = noise(512, 1, 230, r); g.globalAlpha = al; g.save(); const s = cell * k / 3; g.scale(s, s); g.fillStyle = g.createPattern(nz, 'repeat'); g.fillRect(0, 0, px / s, px / s); g.restore() }
   g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1
   for (const [cls, , p] of C.lu) if (near(p)) {
     const f = { park: 'rgba(84,122,58,.62)', grass: 'rgba(84,122,58,.62)', garden: 'rgba(84,122,58,.62)', pitch: 'rgba(70,130,80,.8)', residential: 'rgba(150,146,132,.2)', school: 'rgba(160,140,112,.4)' }[cls]
@@ -172,51 +231,51 @@ function ground(x0, n0, w, px, lvl) {
   return c
 }
 const lampGlow = []
+function placeLamps() {
+  const seen = {}
+  for (const q of C.r) { const w = RW[q[0]] || 0; if (w < 7.5 || w > 14) continue
+    let need = 8; for (let i = 1; i < q[2].length; i++) { const a = q[2][i - 1], b = q[2][i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .1) continue; const ux = (b[0] - a[0]) / L, un = (b[1] - a[1]) / L
+      while (need < L) { const x = a[0] + ux * need + un * (w / 2 + .9), n = a[1] + un * need - ux * (w / 2 + .9), k = `${Math.round(x / 14)},${Math.round(n / 14)}`; if (Math.hypot(x - SX, n - SN) < 430 && !seen[k]) { seen[k] = 1; lamps.push([x, n, -un, ux]) } need += 26 } need -= L } }
+}
+placeLamps()
 function glowMap(x0, n0, w, h, px, wide) { // quầng sáng vàng dọc các con đường
   const c = document.createElement('canvas'); c.width = px; c.height = Math.round(px * h / w); const g = c.getContext('2d'), k = px / w; g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.lineCap = g.lineJoin = 'round'
   const c2 = document.createElement('canvas'); c2.width = c.width; c2.height = c.height; const h2 = c2.getContext('2d'); h2.lineCap = h2.lineJoin = 'round'
   for (const [m, a, bl] of [[wide ? 5 : 2.9, wide ? .3 : .8, wide ? 5 : 5 * k], [wide ? 1 : 1.3, wide ? .5 : .9, wide ? 1 : 2.2 * k]]) {
     h2.clearRect(0, 0, c2.width, c2.height)
-    for (const q of C.r) { const z = RW[q[0]] || 0; if (z < (wide ? 11.5 : 7)) continue; h2.beginPath(); q[2].forEach((p, i) => h2[i ? 'lineTo' : 'moveTo']((p[0] - x0) * k, (n0 + h - p[1]) * k)); h2.lineWidth = Math.max(wide ? 1.6 : 0, z * k * m); h2.strokeStyle = z > 11 ? `rgba(255,176,92,${a})` : `rgba(255,190,120,${a * .6})`; if (!wide) h2.setLineDash([.1, 27 * k]); h2.stroke() }
+    for (const q of C.r) { const z = RW[q[0]] || 0; if (z < (wide ? 11.5 : 7)) continue; h2.beginPath(); q[2].forEach((p, i) => h2[i ? 'lineTo' : 'moveTo']((p[0] - x0) * k, (n0 + h - p[1]) * k)); h2.lineWidth = Math.max(wide ? 1.6 : 0, z * k * m); h2.strokeStyle = z > 11 ? `rgba(255,190,122,${a * (wide ? 1 : .45)})` : `rgba(255,196,136,${a * .4})`; if (!wide) h2.setLineDash([.1, 27 * k]); h2.stroke() }
     g.filter = `blur(${bl}px)`; g.drawImage(c2, 0, 0); g.filter = 'none' // làm nhoè một lần cho cả lớp
   }
+  if (!wide && w < 1000) { g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'lighter'; for (const [x, n, dx, dn] of lamps) { const X = (x + dx * 2.6 - x0) * k, Y = (n0 + h - n - dn * 2.6) * k, q = g.createRadialGradient(X, Y, 0, X, Y, 13 * k); q.addColorStop(0, 'rgba(255,206,146,.85)'); q.addColorStop(.35, 'rgba(255,186,120,.34)'); q.addColorStop(1, 'rgba(255,170,100,0)'); g.fillStyle = q; g.fillRect(X - 13 * k, Y - 13 * k, 26 * k, 26 * k) }
+    // ánh đèn cửa hàng hắt ra vỉa hè quanh khối đế
+    g.save(); g.translate((SX - x0) * k, (n0 + h - SN) * k); g.rotate(-ANG); g.filter = `blur(${3.5 * k}px)`; g.fillStyle = 'rgba(255,190,120,.62)'; const L = SPEC.site.len + 7, W = SPEC.site.wid + 7; g.fillRect(-L / 2 * k, -W / 2 * k, L * k, W * k); g.restore() }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t
 }
 function plane(x0, n0, w, h, canvas, order, transparent) {
   const t = canvas.isTexture ? canvas : new T.CanvasTexture(canvas); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4
   const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshLambertMaterial({ map: t, depthWrite: false, depthTest: false, ...(transparent ? { blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor } : {}) })) // không đặt transparent: đất phải vẽ trước nhà
-  m.rotation.x = -Math.PI / 2; m.position.set(x0 + w / 2, 0, -(n0 + h / 2)); m.renderOrder = order; m.receiveShadow = order > -20; m.material.emissive.set(0xffffff); m.material.emissiveMap = glowMap(x0, n0, w, h, 2048, w > 9000); lampGlow.push(m.material); S.add(m); return m
+  m.rotation.x = -Math.PI / 2; m.position.set(x0 + w / 2, 0, -(n0 + h / 2)); m.renderOrder = order; m.receiveShadow = order > -20; m.material.emissive.set(0xffffff); m.material.emissiveMap = glowMap(x0, n0, w, h, 2048, w > 9000); m.material.userData.k = w < 1000 ? .5 : .13; lampGlow.push(m.material); S.add(m); return m
 }
 { // ảnh vệ tinh toàn vùng, sông phủ màu ngọc
   const c = document.createElement('canvas'); c.width = 8192; c.height = Math.round(8192 * satImg.height / satImg.width); const g = c.getContext('2d')
   g.imageSmoothingQuality = 'high'; g.filter = 'saturate(.62) contrast(1.05) brightness(.5)'; g.drawImage(satImg, 0, 0, c.width, c.height); g.filter = 'none'
   const k = c.width / (bx1 - bx0); g.fillStyle = 'rgba(16,110,116,.72)'; g.strokeStyle = 'rgba(80,220,210,.35)'; g.lineWidth = 3
   for (const p of C.water) { g.beginPath(); for (const r of p) { r.forEach((q, i) => g[i ? 'lineTo' : 'moveTo']((q[0] - bx0) * k, (bn1 - q[1]) * k)); g.closePath() } g.fill('evenodd'); g.stroke() }
-  const far = new T.Mesh(new T.CircleGeometry(32000, 48), new T.MeshLambertMaterial({ color: 0x4d5648, depthWrite: false, depthTest: false })); far.rotation.x = -Math.PI / 2; far.renderOrder = -40; S.add(far)
+  const far = new T.Mesh(new T.CircleGeometry(32000, 48), new T.MeshLambertMaterial({ color: 0x4d5648, depthWrite: false, depthTest: false })); far.rotation.x = -Math.PI / 2; far.renderOrder = -40; far.layers.enable(1); S.add(far)
   plane(bx0, bn0, bx1 - bx0, bn1 - bn0, c, -30)
 }
 const mid = plane(-1750, -1750, 3500, 3500, ground(-1750, -1750, 3500, 8192, 0), -19, true)
 plane(SX - 420, SN - 420, 840, 840, ground(SX - 420, SN - 420, 840, 8192, 1), -18, true)
 
 // ---------- nhà cửa ----------
-function facade(kind) {
-  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = 512; return [c, c.getContext('2d')] }
-  const [c, g] = mk(), [e, h] = mk(), r = seed(kind * 97 + 5)
-  g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 512); h.fillStyle = '#000'; h.fillRect(0, 0, 512, 512)
-  const N = 8, s = 512 / N
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    const x = i * s, y = j * s, lit = r() < .27, gl = 60 + r() * 45
-    g.fillStyle = `rgb(${gl * .75},${gl * .95},${gl * 1.15})`; g.fillRect(x + 8, y + 12, s - 16, s - 24)
-    g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x + 8, y + 12, s - 16, 5); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x, y + s - 5, s, 5)
-    if (lit) { const w = r(); h.fillStyle = `rgb(${255 * (.55 + w * .45)},${200 * (.55 + w * .45)},${120 * (.5 + w * .5)})`; h.fillRect(x + 9, y + 13, s - 18, s - 26) }
-  }
-  const t = [c, e].map((q) => { const z = new T.CanvasTexture(q); z.wrapS = z.wrapT = T.RepeatWrapping; z.colorSpace = T.SRGBColorSpace; z.anisotropy = 4; return z })
-  return t
-}
-const [fm, fe] = facade(1), lit = []
-const wallM = new T.MeshLambertMaterial({ map: fm, emissiveMap: fe, emissive: 0xffffff, vertexColors: true, side: T.DoubleSide }), roofM = new T.MeshLambertMaterial({ vertexColors: true }); lit.push(wallM)
+const lit = []
+const wallM = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), GLASS + `
+float sx=mod(vM.x,uM)/uM,kd=h1(vec2(floor(vC2),4.)),wx=mix(.13,.05,step(.5,kd)),aw=max(fwidth(vM.x/uM),1e-4),ah=max(fwidth(vM.y),1e-4);
+float win=clamp((sx-wx)/aw+.5,0.,1.)*clamp((1.-wx-sx)/aw+.5,0.,1.)*clamp((y-mix(.75,.35,step(.5,kd)))/ah+.5,0.,1.)*clamp((uH-.55-y)/ah+.5,0.,1.);
+float far=smoothstep(.3,.9,ah/uH);vec3 mean=mix(uA*.16,vec3(.06,.05,.045)+uL*lampc*.12,uN);win=mix(win,.55,far);gl=mix(gl,mean,far);win*=1.-line(vM.x,uM*.5,.06)*.8*(1.-far);
+color*=(.9+.16*vn(vWP.xy*.35+vWP.z*.3));color*=1.-.5*smoothstep(.5,0.,uH-.0-y)*(1.-far)*.6;emit=gl*win;color*=1.-win;`.replace('floor(vC2)', 'floor(vM.x/200.)'), GU({ H: 3.5, R: 7.2, M: 3.6, L: .3, O: .3, P: 1.1, T: '#a9bcc4' })), roofM = new T.MeshLambertMaterial({ vertexColors: true }), ledgeM = new T.MeshLambertMaterial()
 {
-  const wp = [], wn = [], wu = [], wc = [], rp = [], rc = [], r = seed(11), pal = [[.86, .83, .77], [.78, .76, .72], [.9, .88, .84], [.7, .72, .74], [.82, .74, .65], [.74, .78, .8]]
+  const led = [], ac = [], wp = [], wn = [], wu = [], wc = [], rp = [], rc = [], r = seed(11), pal = [[.86, .83, .77], [.78, .76, .72], [.9, .88, .84], [.7, .72, .74], [.82, .74, .65], [.74, .78, .8]]
   for (const [h, name, ring] of C.b) {
     let p = ring; if (T.ShapeUtils.area(p.map((q) => new T.Vector2(...q))) < 0) p = [...p].reverse()
     const cx = p[0][0] - SX, cn = p[0][1] - SN, near = Math.hypot(cx, cn) < 1600
@@ -224,16 +283,22 @@ const wallM = new T.MeshLambertMaterial({ map: fm, emissiveMap: fe, emissive: 0x
     const flip = [h > 60 ? .6 : 1]
     p.forEach((a, i) => {
       const b = p[(i + 1) % p.length], dx = b[0] - a[0], dn = b[1] - a[1], L = Math.hypot(dx, dn); if (L < .1) return
-      const u = Math.max(1, Math.round(L / 3.6)) / 8, v = Math.max(1, Math.round(h / 3.5)) / 8, nx = dn / L, nz = dx / L, o = (r() * 8 | 0) / 8
+      const u = Math.max(1, Math.round(L / 3.6)) * 3.6, v = Math.max(1, Math.round(h / 3.5)) * 3.5, nx = dn / L, nz = dx / L, o = (r() * 400 | 0) * 7.2
+      if (Math.hypot(cx, cn) < 620 && L > 2) { const F = Math.round(h / 3.5), y0 = h / F; for (let k = 1; k <= F; k++) led.push([(a[0] + b[0]) / 2 + nx * .12, k === F ? h + .25 : k * y0 - .12, -(a[1] + b[1]) / 2 + nz * .12, Math.atan2(dn, dx), L + .5, k === F ? 1.1 : .28, k === F ? .55 : .5, col, dim]) }
       const A = [a[0], 0, -a[1]], B = [b[0], 0, -b[1]], A1 = [a[0], h, -a[1]], B1 = [b[0], h, -b[1]]
       wp.push(...A, ...B, ...B1, ...A, ...B1, ...A1); wu.push(o, o, o + u, o, o + u, o + v, o, o, o + u, o + v, o, o + v)
       for (let q = 0; q < 6; q++) { wn.push(nx, 0, nz); const s = dim * (q === 0 || q === 1 || q === 3 ? .72 : 1); wc.push(col[0] * s, col[1] * s, col[2] * s) }
     })
+    if (Math.hypot(cx, cn) < 620 && !villa) { const mx = p.reduce((q, z) => q + z[0], 0) / p.length, mn = p.reduce((q, z) => q + z[1], 0) / p.length; for (let k = 0; k < 5; k++) { const z = p[r() * p.length | 0], f = .15 + r() * .5; ac.push([mx + (z[0] - mx) * f, h, -(mn + (z[1] - mn) * f), 1.5 + r() * 3, .9 + r() * 1.5, 1.5 + r() * 2]) } }
     const v2 = p.map((q) => new T.Vector2(...q)), rcq = villa ? [.62, .3, .2] : r() < .18 ? [.55, .33, .26] : [.62, .62, .6]
     for (const f of T.ShapeUtils.triangulateShape(v2, [])) for (const i of f) { rp.push(p[i][0], h, -p[i][1]); rc.push(...rcq.map((z) => z * dim)) }
   }
+  { const m = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), ledgeM, led.length + ac.length), M = new T.Matrix4(), q = new T.Quaternion(), c = new T.Color()
+    led.forEach(([x, y, z, a, L, hh, d, col, dm], i) => { M.compose(new T.Vector3(x, y, z), q.setFromAxisAngle(new T.Vector3(0, 1, 0), a), new T.Vector3(L, hh, d)); m.setMatrixAt(i, M); m.setColorAt(i, c.setRGB(...col.map((v) => v * dm * .95))) })
+    ac.forEach(([x, y, z, a, b, d], i) => { M.compose(new T.Vector3(x, y + b / 2, z), q.identity(), new T.Vector3(a, b, d)); m.setMatrixAt(led.length + i, M); m.setColorAt(led.length + i, c.setRGB(.55, .56, .56)) })
+    m.castShadow = m.receiveShadow = true; m.frustumCulled = false; S.add(m) }
   const G = (o) => { const g = new T.BufferGeometry(); for (const k in o) g.setAttribute(k, new T.Float32BufferAttribute(o[k][0], o[k][1])); return g }
-  const w = new T.Mesh(G({ position: [wp, 3], normal: [wn, 3], uv: [wu, 2], color: [wc, 3] }), wallM)
+  const w = new T.Mesh(G({ position: [wp, 3], normal: [wn, 3], met: [wu, 2], color: [wc, 3] }), wallM)
   const rg = G({ position: [rp, 3], color: [rc, 3], normal: [rp.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3] }); const f = new T.Mesh(rg, roofM); roofM.side = T.DoubleSide
   for (const m of [w, f]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; S.add(m) }
 }
@@ -249,13 +314,30 @@ function treeGeo() {
   }
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g
 }
-const TG = treeGeo(), leaf = new T.MeshLambertMaterial({ vertexColors: true })
-function trees(list, parent) { // [x, n, cỡ, y]
-  const m = new T.InstancedMesh(TG, leaf, list.length), r = seed(21), c = new T.Color()
-  list.forEach(([x, n, s, y = 0], i) => { const q = 3.1 * s; M4.compose(new T.Vector3(x, y + q * 1.35, -n), Q.setFromAxisAngle(UP, r() * 6), new T.Vector3(q, q * 1.25, q)); m.setMatrixAt(i, M4); m.setColorAt(i, c.setHSL(.24 + r() * .07, .36 + r() * .14, .2 + r() * .09)) })
+function bigTree(crown) { // nhiều chùm lá ghép lại, có thân
+  const P = [], N = [], C3 = [], r = seed(crown * 17 + 3), put = (g, c, x, y, z, s, sy, leafy) => { g = g.index ? g.toNonIndexed() : g; const p = g.attributes.position, v = new T.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const o = v.clone().normalize(), q = [v.x * s + x, v.y * sy + y, v.z * s + z]; P.push(...q); if (leafy) { const n = new T.Vector3(q[0], q[1] - .1, q[2]).normalize().lerp(o, .55).normalize(); N.push(n.x, n.y, n.z) } else N.push(g.attributes.normal.getX(i), 0, g.attributes.normal.getZ(i)); const b = leafy ? .5 + .55 * cl((q[1] + 1) / 2) : 1; C3.push(b * c[0], b * c[1], b * c[2]) } }
+  const cy = new T.CylinderGeometry(.05, .085, 1.3, 5, 1, true); put(cy, [1.5, .75, .8], 0, -1.35, 0, 1, 1, 0)
+  const n = 15; for (let i = 0; i < n; i++) { const a = i * 2.4, d = i ? .42 + r() * .26 : 0, y = crown ? (i / n - .4) * 1.3 : (r() - .45) * .55, s = (.36 + r() * .13) * (crown ? 1.05 - i / n * .4 : 1); put(new T.IcosahedronGeometry(1, 2), [.9 + r() * .2, .9 + r() * .2, .9 + r() * .2], Math.cos(a) * d * (crown ? .7 : 1), y, Math.sin(a) * d * (crown ? .7 : 1), s, s * .8, 1) }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C3, 3)); return g
+}
+const TG = treeGeo(), TB = [bigTree(0), bigTree(1)], leaf = new T.MeshLambertMaterial({ vertexColors: true }), leafB = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), `
+vec3 a=vOP*uK;float k=(vn(a.xy)+vn(a.yz+9.)+vn(a.zx+4.))*.2+(vn(a.xy*2.3)+vn(a.zy*2.3+5.))*.2,e=abs(dot(normalize(vWN),normalize(vWP-cameraPosition)));if(k>.42+e*1.5)discard;
+color*=.55+1.05*k;color=mix(color,color*vec3(1.25,1.12,.7),smoothstep(.6,.8,k));emit+=color*vec3(.95,1.,.55)*uN*.3*(.4+.8*k);`, { uK: V(3.4) }), leafS = patch(leafB.clone(), `
+vec3 a=vOP*9.;float k=vn(a.xy+a.z*.7),e=abs(dot(normalize(vWN),normalize(vWP-cameraPosition)));if(k>.45+e*1.4)discard;color*=.6+.9*k;`)
+function trees(list, parent, kind) { // [x, n, cỡ, y]
+  if (!parent && kind == null) { const nr = list.filter((q) => Math.hypot(q[0] - SX, q[1] - SN) < 420), fr = list.filter((q) => Math.hypot(q[0] - SX, q[1] - SN) >= 420); trees(nr.filter((_, i) => i % 4), null, 0); trees(nr.filter((_, i) => i % 4 === 0), null, 1); return trees(fr, null, 2) }
+  const m = new T.InstancedMesh(kind === 2 ? TG : parent ? TB[0] : TB[kind], kind === 2 ? leaf : parent ? leafS : leafB, list.length), r = seed(21), c = new T.Color()
+  list.forEach(([x, n, s, y = 0], i) => { const q = 3.1 * s; M4.compose(new T.Vector3(x, y + q * 1.35, -n), Q.setFromAxisAngle(UP, r() * 6), new T.Vector3(q, q * 1.25, q)); m.setMatrixAt(i, M4); m.setColorAt(i, c.setHSL(.22 + r() * .09, .34 + r() * .2, .13 + r() * .1)) })
   m.castShadow = m.receiveShadow = true; m.frustumCulled = false; (parent || S).add(m); return m
 }
 trees(C.trees)
+const lampH = new T.MeshBasicMaterial({ color: 0xffe2b0 }), lampPts = (() => {
+  const g = new T.BoxGeometry(.16, 7, .16); const m = new T.InstancedMesh(g, new T.MeshLambertMaterial({ color: 0x3c4044 }), lamps.length * 2), hd = new T.InstancedMesh(new T.BoxGeometry(1.1, .14, .4), lampH, lamps.length), P = []
+  lamps.forEach(([x, n, dx, dn], i) => { const a = Math.atan2(dn, dx); m.setMatrixAt(i * 2, M4.makeTranslation(x, 3.5, -n)); m.setMatrixAt(i * 2 + 1, M4.compose(new T.Vector3(x + dx * 1.1, 6.95, -n - dn * 1.1), Q.setFromAxisAngle(UP, a), new T.Vector3(14, .016, .8))); hd.setMatrixAt(i, M4.compose(new T.Vector3(x + dx * 2, 6.82, -n - dn * 2), Q, new T.Vector3(1, 1, 1))); P.push(x + dx * 2, 6.6, -n - dn * 2) })
+  m.castShadow = true; for (const q of [m, hd]) { q.frustumCulled = false; S.add(q) }
+  const c = document.createElement('canvas'); c.width = c.height = 64; const q = c.getContext('2d'), z = q.createRadialGradient(32, 32, 0, 32, 32, 32); z.addColorStop(0, 'rgba(255,236,200,1)'); z.addColorStop(.15, 'rgba(255,205,140,.55)'); z.addColorStop(1, 'rgba(255,180,100,0)'); q.fillStyle = z; q.fillRect(0, 0, 64, 64)
+  const b = new T.BufferGeometry(); b.setAttribute('position', new T.Float32BufferAttribute(P, 3)); const pt = new T.Points(b, new T.PointsMaterial({ map: new T.CanvasTexture(c), size: 9, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false })); pt.frustumCulled = false; S.add(pt); return pt
+})()
 const cars = [], lanes = C.r.filter((q) => (RW[q[0]] || 0) > 7.9 && q[2].some((p) => Math.hypot(p[0] - SX, p[1] - SN) < 750)).map((q) => { const s = [0]; q[2].forEach((p, i) => i && s.push(s[i - 1] + Math.hypot(p[0] - q[2][i - 1][0], p[1] - q[2][i - 1][1]))); return { p: q[2], s, L: s.at(-1), big: q[0] === 'primary' || q[0] === 'trunk' } }).filter((l) => l.L > 60)
 { const r = seed(77); for (const l of lanes) for (let i = 0, n = Math.round(l.L / (l.big ? 45 : 95)); i < n; i++) { const d = r() < .5 && !l.big ? -1 : 1; cars.push({ l, o: r() * l.L, v: (l.big ? 13 : 7) * d * (.85 + r() * .3), c: ['#e9e9e6', '#22262c', '#8f979e', '#a52a22', '#2b4a78', '#f4f4f2'][r() * 6 | 0] }) } }
 const carG = (() => { const a = new T.BoxGeometry(4.4, .85, 1.85), b = new T.BoxGeometry(2.3, .65, 1.6); a.translate(0, .8, 0); b.translate(-.2, 1.5, 0); const g = new T.BufferGeometry(); for (const k of ['position', 'normal']) { const x = a.toNonIndexed().attributes[k].array, y = b.toNonIndexed().attributes[k].array, z = new Float32Array(x.length + y.length); z.set(x); z.set(y, x.length); g.setAttribute(k, new T.BufferAttribute(z, 3)) } return g })()
@@ -274,26 +356,16 @@ function drive(t) {
 // ---------- toà nhà của dự án (mô hình minh hoạ) ----------
 const site = new T.Group(); site.position.set(SX, 0, -SN); site.rotation.y = ANG; S.add(site)
 const mat = (c, o = {}) => new T.MeshLambertMaterial({ color: c, ...o })
-const stone = mat(0xe9e2d4), bronze = mat(0x8d6a48), dark = mat(0x3d3a38), wood = mat(0xa97c50), green = mat(0x5d8a3f), pool = mat(0x2fb7cc, { emissive: 0x0f7f95 }), white = mat(0xf4f1ea)
+const stone = stoneMat(0xe2d9c8, 1.5, .75, .08), pier = stoneMat(0xdccdb2, 1.33, 1.85, .13), colS = stoneMat(0xe0d0b4, 2.4, 1.1, .6), bronze = patch(mat(0x94704c), 'color*=.9+.2*vn(vOP.xy*3.);emit+=skyc(reflect(normalize(vWP-cameraPosition),normalize(vWN)))*vec3(.9,.66,.44)*.12;emit+=color*vec3(1.,.7,.42)*uN*.34;'), dark = mat(0x34302c), wood = woodMat(0x9b8061), green = patch(mat(0x4c6b33), 'color*=.7+.6*vn(vOP.xz*2.3)*vn(vOP.zx*.9+3.)*1.6;'), pool = waterMat(), white = stoneMat(0xddd6c8, 1.2, 1.2), terra = patch(mat(0x9a4a30), 'float k=mod(vOP.x,.42)/.42,m=mod(vOP.y,1.47);color*=(.5+.75*smoothstep(0.,.5,k)*smoothstep(1.,.62,k))*(1.-.5*step(m,.07))*(.85+.3*h1(floor(vec2(vOP.x/.42,vOP.y/1.47))));emit+=color*uN*vec3(1.,.6,.35)*.35;')
+const led = new T.MeshBasicMaterial({ color: 0xffc98a }), rail = patch(mat(0x9fb4bb, { transparent: true, opacity: .34, side: T.DoubleSide, depthWrite: false }), 'vec3 Vd=normalize(vWP-cameraPosition),N=normalize(vWN);if(dot(Vd,N)>0.)N=-N;float c=1.-abs(dot(Vd,N));emit+=skyc(reflect(Vd,N))*(.12+.88*c*c*c*c);color*=.35;')
+const TF0 = 3.7
 const rr = (L, W, r) => { const s = new T.Shape(), x = L / 2, y = W / 2; s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.absarc(x - r, -y + r, r, -Math.PI / 2, 0); s.lineTo(x, y - r); s.absarc(x - r, y - r, r, 0, Math.PI / 2); s.lineTo(-x + r, y); s.absarc(-x + r, y - r, r, Math.PI / 2, Math.PI); s.lineTo(-x, -y + r); s.absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5); return s }
 const slab = (g, m, L, W, r, y, h, x = 0) => { const q = new T.Mesh(new T.ExtrudeGeometry(rr(L, W, r), { depth: h, bevelEnabled: false, curveSegments: 10 }), m); q.rotation.x = -Math.PI / 2; q.position.set(x, y, 0); q.castShadow = q.receiveShadow = true; g.add(q); return q }
-function band(rows, warm, glassy) { // vách kính một tầng, lặp theo chu vi
-  const c = document.createElement('canvas'), e = document.createElement('canvas'); c.width = e.width = 1024; c.height = e.height = 128; const g = c.getContext('2d'), h = e.getContext('2d'), r = seed(rows * 31 + 3)
-  h.fillStyle = '#000'; h.fillRect(0, 0, 1024, 128)
-  for (let i = 0; i < 16; i++) {
-    const x = i * 64, q = g.createLinearGradient(0, 0, 0, 128), b = r(); q.addColorStop(0, glassy ? '#8fb3bf' : '#c9b48f'); q.addColorStop(1, glassy ? '#41606c' : '#6d5a40'); g.fillStyle = q; g.fillRect(x, 0, 64, 128)
-    g.fillStyle = `rgba(255,255,255,${.06 + b * .14})`; g.beginPath(); g.moveTo(x + 10, 128); g.lineTo(x + 34, 0); g.lineTo(x + 52, 0); g.lineTo(x + 28, 128); g.fill()
-    g.fillStyle = glassy ? '#2f3437' : '#5d432b'; g.fillRect(x, 0, glassy ? 4 : 9, 128)
-    if (r() < warm) { const w = .6 + r() * .4, z = h.createLinearGradient(0, 0, 0, 128); z.addColorStop(0, `rgb(${255 * w},${205 * w},${130 * w})`); z.addColorStop(1, `rgb(${190 * w},${125 * w},${60 * w})`); h.fillStyle = z; h.fillRect(x + (glassy ? 5 : 10), 6, glassy ? 57 : 53, 116); h.fillStyle = 'rgba(40,20,5,.5)'; if (r() < .6) h.fillRect(x + 12 + r() * 30, 60 + r() * 20, 14, 62) }
-  }
-  const t = [c, e].map((q) => { const z = new T.CanvasTexture(q); z.wrapS = z.wrapT = T.RepeatWrapping; z.colorSpace = T.SRGBColorSpace; z.anisotropy = 8; return z })
-  const m = new T.MeshLambertMaterial({ map: t[0], emissiveMap: t[1], emissive: 0xffffff, side: T.DoubleSide }); lit.push(m); return m
-}
-const glassT = [1, 2, 3, 4].map((i) => band(i, .55, true)), glassP = band(9, .95, false), glassE = band(12, .9, true)
+const glassT = glassMat(0x7a6044, { H: TF0, R: 5.2, M: 1.3, L: .4, C: .55, O: 1.9, T: '#93bdd4' }), glassA = glassMat(0x6b5138, { H: TF0, R: 5.2, M: 1.3, L: .33, C: .5, O: .3, T: '#88b4cd' }, .09), glassP = glassMat(0x4d3a28, { H: 4.4, R: 6.8, D: 9, M: 1.7, L: .9, C: 0, O: .9, P: 1.25, W: .04, V: .14, T: '#e6e0d2' }, .08), glassE = glassMat(0x4d3a28, { H: 3.4, R: 6, D: 6, M: 1.5, L: .95, C: .1, O: 2.4, P: 1.1, W: .1, V: .1, T: '#dfe0d6' })
 const wall = (g, m, L, W, r, y, h, bay, x = 0, u0 = 0) => {
   const p = rr(L, W, r).getPoints(8), P = [], U = [], N = []; let s = u0
-  p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b.x - a.x, b.y - a.y); if (l < 1e-6) return; const u = s / (bay * 16), v = (s + l) / (bay * 16), n = [(b.y - a.y) / l, 0, (b.x - a.x) / l]; s += l; P.push(a.x, 0, -a.y, b.x, 0, -b.y, b.x, h, -b.y, a.x, 0, -a.y, b.x, h, -b.y, a.x, h, -a.y); U.push(u, 0, v, 0, v, 1, u, 0, v, 1, u, 1); for (let k = 0; k < 6; k++) N.push(...n) })
-  const o = new T.BufferGeometry(); o.setAttribute('position', new T.Float32BufferAttribute(P, 3)); o.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); o.setAttribute('normal', new T.Float32BufferAttribute(N, 3))
+  p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b.x - a.x, b.y - a.y); if (l < 1e-6) return; const u = s, v = s + l, n = [(b.y - a.y) / l, 0, (b.x - a.x) / l]; s += l; P.push(a.x, 0, -a.y, b.x, 0, -b.y, b.x, h, -b.y, a.x, 0, -a.y, b.x, h, -b.y, a.x, h, -a.y); U.push(u, 0, v, 0, v, h, u, 0, v, h, u, h); for (let k = 0; k < 6; k++) N.push(...n) })
+  const o = new T.BufferGeometry(); o.setAttribute('position', new T.Float32BufferAttribute(P, 3)); o.setAttribute('met', new T.Float32BufferAttribute(U, 2)); o.setAttribute('normal', new T.Float32BufferAttribute(N, 3))
   const q = new T.Mesh(o, m); q.position.set(x, y, 0); q.castShadow = q.receiveShadow = true; g.add(q); return q
 }
 const box = (g, m, sx, sy, sz, x, y, z) => { const q = new T.Mesh(new T.BoxGeometry(sx, sy, sz), m); q.position.set(x, y + sy / 2, z); q.castShadow = q.receiveShadow = true; g.add(q); return q }
@@ -302,14 +374,21 @@ const L0 = SPEC.site.len, W0 = SPEC.site.wid, PF = 4.4, NP = 3, NT = 7, TF = 3.7
 const TL = L0 * .43, TW = W0 * .76, TX = [-L0 * .255, L0 * .255]
 const parts = []  // {g, y, k: thứ tự mọc, lift: hệ số nhấc}
 const add = (y, k, lift) => { const g = new T.Group(); site.add(g); parts.push({ g, y, k, lift }); return g }
-for (let i = 0; i < NP; i++) { // khối đế thương mại
-  const g = add(i * PF, i, 0); wall(g, glassP, L0 - 2, W0 - 2, 6, 0, PF, 3.4, 0, i * 7); slab(g, stone, L0, W0, 7, PF - .7, .7)
-  const pts = []; for (let x = -L0 / 2 + 8; x < L0 / 2 - 7; x += 6.8) for (const z of [-1, 1]) pts.push([x, 0, z * (W0 / 2 - .7)]); inst(g, bronze, .7, PF - .6, .9, pts)
+const ring = (g, m, L, W, r, y, h, t, x = 0) => { const o = rr(L, W, r); o.holes.push(rr(L - 2 * t, W - 2 * t, Math.max(.1, r - t))); const q = new T.Mesh(new T.ExtrudeGeometry(o, { depth: h, bevelEnabled: false, curveSegments: 10 }), m); q.rotation.x = -Math.PI / 2; q.position.set(x, y, 0); q.castShadow = q.receiveShadow = true; g.add(q); return q }
+/** đặt thanh đứng dọc theo chu vi, xoay theo mặt vách */
+const along = (g, m, L, W, r, y, step, sx, sy, sz, x = 0, keep = () => 1) => { const c = rr(L, W, r), n = Math.round(c.getLength() / step), a = []; for (let i = 0; i < n; i++) { const p = c.getPointAt(i / n), t = c.getTangentAt(i / n); if (keep(p.x, p.y)) a.push([p.x + x, p.y, Math.atan2(t.y, t.x)]) } const q = new T.InstancedMesh(new T.BoxGeometry(sx, sy, sz), m, a.length); a.forEach((p, i) => q.setMatrixAt(i, M4.compose(new T.Vector3(p[0], y + sy / 2, -p[1]), Q.setFromAxisAngle(UP, p[2]), new T.Vector3(1, 1, 1)))); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; g.add(q); return q }
+const TER = [-L0 * .36, -L0 * .02, L0 * .3] // mảng lam gốm trên mặt khối đế
+for (let i = 0; i < NP; i++) { // khối đế thương mại: vách kính lùi vào sau hàng cột đá, mái hắt đồng mỗi tầng
+  const g = add(i * PF, i, 0); wall(g, glassP, L0 - 2.6, W0 - 2.6, 4.7, 0, PF, 3.4, 0, i * 68)
+  slab(g, stone, L0 - .4, W0 - .4, 5.8, PF - .62, .62); ring(g, bronze, L0 + (i ? .5 : 1.8), W0 + (i ? .5 : 1.8), i ? 6.2 : 6.9, PF - .86, .24, i ? 1.1 : 1.9); ring(g, led, L0 - 1.2, W0 - 1.2, 5.4, PF - .98, .12, .22)
+  along(g, colS, L0 - .9, W0 - .9, 5.5, 0, 6.8, 1.15, PF - .5, 1, 0, (x) => !TER.some((c) => Math.abs(x - c) < 7))
+  if (i) for (const c of TER) for (const z of [-1, 1]) box(g, terra, 13.6, PF, .5, c, 0, z * (W0 / 2 - .55))
+  if (i === NP - 1) { ring(g, stone, L0 + 1, W0 + 1, 6.4, PF - .1, .75, 1); ring(g, led, L0 + .9, W0 + .9, 6.35, PF - .34, .24, .3) }
 }
 const e0 = add(NP * PF, NP, 0) // E-Deck: vườn, hồ, phòng tập trên mái khối đế
 {
   slab(e0, wood, L0 - 2, W0 - 2, 6, 0, .15); const g = e0
-  wall(g, mat(0xbfe3e6, { transparent: true, opacity: .3, side: T.DoubleSide }), L0 - 1, W0 - 1, 6.5, 0, 1.2, 3)
+  wall(g, rail, L0 - 1, W0 - 1, 6.5, 0, 1.2, 3)
   for (const s of [-1, 1]) { const x = s * L0 * .06; slab(g, white, 21, 13, 5, .1, .35, x); slab(g, pool, 19, 11, 4.4, .3, .25, x) }
   slab(g, pool, 34, 9, 4, .15, .3, TX[0] - 6).position.z = 3.5; slab(g, pool, 24, 9, 4, .15, .3, TX[1] + 12).position.z = 3.5
   for (const x of [TX[0] + 22, TX[1] - 20]) { slab(g, green, 26, 14, 5, .15, .12, x); for (let i = 0; i < 3; i++) box(g, dark, 2.2, 1.3, .8, x - 6 + i * 6, .25, -2) }
@@ -321,22 +400,31 @@ const e0 = add(NP * PF, NP, 0) // E-Deck: vườn, hồ, phòng tập trên mái
   const low = []; for (let x = -L0 / 2 + 6; x < L0 / 2 - 5; x += 5.2) for (const z of [-1, 1]) low.push([x, z * (W0 / 2 - 2.6), .3 + (Math.sin(x * 9) + 1) * .1, .1]); trees(low, g)
   const beds = []; for (let i = -5; i < 6; i++) for (const s of [-1, 1]) beds.push([s * L0 * .06 + i * 1.7, .2, 8]); inst(g, white, .8, .4, 2, beds)
 }
+const GA = [[-19.5, 13], [8.5, 13]], PI = [-28, -10.4, -.2, 28.2].map((v) => [v, 3.4]) // khối kính nhô ra sát mép; trụ đá suốt chiều cao; còn lại là ban công thụt vào
 TX.forEach((x, k) => {
-  const b = add(NP * PF, NP + 1, 0) // cột đỡ
-  const pts = []; for (let i = -TL / 2 + 5; i <= TL / 2 - 4; i += (TL - 10) / 7) for (const z of [-1, 1]) pts.push([x + i, 0, z * (TW / 2 - 1.8)]); inst(b, stone, 1, ED, 1, pts); b.userData.col = 1
+  const b = add(NP * PF, NP + 1, 0) // tầng lùi: cột đỡ và sảnh kính
+  along(b, colS, TL - 3, TW - 3, 7.6, 0, 7.6, .9, ED, .9, x); wall(b, glassE, TL - 14, TW - 8, 5, .15, ED - .2, 3, x, k * 60); b.userData.col = 1
   for (let f = 0; f < NT; f++) {
-    const g = add(NP * PF + ED + f * TF, NP + 2 + f + k * .5, 1); slab(g, f % 7 ? white : stone, TL, TW, 9, 0, .55, x); wall(g, glassT[(f + k) % 4], TL - 3, TW - 3, 7.6, .5, TF - .5, 2.6, x, f * 23.4)
-    wall(g, mat(0xa8d4da, { transparent: true, opacity: .28, side: T.DoubleSide }), TL - .5, TW - .5, 8.7, .5, 1, 3, x)
-    const fins = []; for (let i = -TL / 2 + 10; i < TL / 2 - 9; i += 8.4) for (const z of [-1, 1]) fins.push([x + i, .5, z * (TW / 2 - .55)]); inst(g, bronze, .45, TF - .5, .9, fins)
-    const pl = []; for (let i = 0; i < 9; i++) for (const z of [-1, 1]) if ((i * 7 + f * 3 + k) % 3) pl.push([x - TL / 2 + 12 + i * 8.4, z * (TW / 2 - 1.3), .22, .55]); trees(pl, g)
+    const g = add(NP * PF + ED + f * TF, NP + 2 + f + k * .5, 1), sg = k ? -1 : 1, corner = (px) => Math.abs(px) > 30.5
+    slab(g, stone, TL, TW, 9, 0, .34, x); ring(g, bronze, TL + .16, TW + .16, 9.08, .34, .09, .3, x)
+    wall(g, glassT, TL - 3.8, TW - 3.8, 7.1, .34, TF - .34, 2.6, x, f * 26 * 7 + k * 520)
+    for (const [c, w] of GA) { wall(g, glassA, w, TW - .5, .15, .43, TF - .43, 2.6, x + c * sg, f * 26 * 5 + c * 100 + 9100); const fn = []; for (let q = 0; q <= w + .01; q += 2.6) for (const z of [-1, 1]) fn.push([x + c * sg - w / 2 + q, .34, z * (TW / 2 - .12)]); inst(g, bronze, .16, TF - .3, .5, fn) }
+    slab(g, stone, TL - 3.9, TW - 3.9, 7, TF - .16, .14, x); for (const [c, w] of GA) box(g, stone, w - .1, .14, TW - .7, x + c * sg, TF - .16, 0) // nắp từng tầng, thấy khi nhấc nóc
+    for (const [c, w] of PI) for (const z of [-1, 1]) box(g, pier, w, TF, 1.9, x + c * sg, 0, z * (TW / 2 - .75))
+    along(g, bronze, TL - .5, TW - .5, 8.7, .34, 4.1, .26, TF - .34, .34, x, corner) // trụ đồng ở hai đầu bo cong
+    wall(g, rail, TL - .3, TW - .3, 8.8, .43, 1, 3, x); ring(g, bronze, TL - .2, TW - .2, 8.85, 1.42, .07, .16, x)
+    const dv = []; for (const c of [-24.6, 2.9, 18.4, 23]) for (const z of [-1, 1]) dv.push([x + c * sg, .34, z * (TW / 2 - 1.1)]); inst(g, stone, .22, TF - .34, 1.7, dv)
+    const pl = []; for (const c of [-25.4, 16.6, 21, 4.4, 36, -36]) for (const z of [-1, 1]) if ((Math.round(c) * 7 + f * 5 + k * 3 + z + 700) % 3) pl.push([x + c * sg, z * (TW / 2 - 1.05), .2 + ((f * 3 + Math.round(c) + 50) % 4) * .035, .5]); trees(pl, g)
   }
   const r = add(NP * PF + ED + NT * TF, NP + 2 + NT + k * .5, 1.45) // Sky Deck
-  slab(r, stone, TL + .6, TW + .6, 9.2, 0, .6, x); slab(r, wood, TL - 3, TW - 3, 7.6, .6, .1, x)
-  slab(r, white, 40, 11, 2, .62, .35, x - 12).position.z = 2.5; slab(r, pool, 38, 9.2, 1.4, .8, .25, x - 12).position.z = 2.5
-  wall(r, mat(0xbfe3e6, { transparent: true, opacity: .32, side: T.DoubleSide }), TL - .4, TW - .4, 8.8, .6, 1.3, 3, x)
-  wall(r, glassE, 24, 11, 2, .6, 3.4, 3, x + 26); slab(r, bronze, 30, 15, 2.5, 4, .5, x + 26); slab(r, green, 17, 5, 2, .65, .2, x + 4).position.z = -7
-  const tr = []; for (let i = 0; i < 12; i++) tr.push([x - TL / 2 + 8 + i * 4.4, TW / 2 - 3, .34, .6]); trees(tr, r)
-  const beds = []; for (let i = 0; i < 12; i++) beds.push([x - 29 + i * 3, .7, 8.6]); inst(r, white, .9, .45, 1.9, beds)
+  slab(r, stone, TL + 1, TW + 1, 9.4, 0, .5, x); ring(r, bronze, TL + 1.3, TW + 1.3, 9.6, .5, .16, .5, x); ring(r, led, TL + .7, TW + .7, 9.3, -.06, .07, .22, x); slab(r, wood, TL - 1, TW - 1, 8.4, .5, .12, x)
+  slab(r, white, 40, 11, 1.2, .62, .35, x - 12).position.z = 2.5; slab(r, pool, 38, 9.2, .8, .8, .25, x - 12).position.z = 2.5
+  wall(r, rail, TL - .2, TW - .2, 8.9, .6, 1.3, 3, x); ring(r, bronze, TL - .1, TW - .1, 8.95, 1.88, .07, .16, x)
+  wall(r, glassE, 22, 11, 1.2, .62, 3.4, 3, x + 27); slab(r, bronze, 29, 16, 1.6, 4.02, .22, x + 26); slab(r, dark, 28.2, 15.2, 1.4, 4.24, .16, x + 26); slab(r, led, 24, 12.5, 1.4, 3.98, .04, x + 26); inst(r, bronze, .3, 3.4, .3, [-1, 1].flatMap((z) => [13, 39].map((q) => [x + q, .62, z * 7])))
+  const pg = []; for (let i = 0; i < 9; i++) pg.push([x - 41 + i * 1.1, 3.3, 0]); inst(r, bronze, .18, .22, 9, pg); inst(r, bronze, .22, 2.7, .22, [-1, 1].flatMap((z) => [-41, -32.2].map((q) => [x + q, .6, z * 4]))) // giàn mát
+  slab(r, green, 17, 4, 1, .62, .4, x + 4).position.z = -7.5
+  const tr = []; for (let i = 0; i < 13; i++) tr.push([x - TL / 2 + 8 + i * 4.6 + Math.sin(i * 5) * 1.2, TW / 2 - 2.6, .3 + (i * 7 % 5) * .05, .6]); for (let i = 0; i < 4; i++) tr.push([x - 2 + i * 4, 7.5, .36, .8]); trees(tr, r)
+  const beds = []; for (let i = 0; i < 12; i++) beds.push([x - 29 + i * 3, .7, 8.9]); inst(r, white, .8, .35, 1.9, beds)
 })
 // khung phát sáng quanh từng phần
 const glows = (SPEC.build.glow || []).map((q) => {
@@ -386,10 +474,34 @@ const subs = SPEC.sections.flatMap((s) => s.lines.flatMap((l) => {
   return o.map(([k, x], i) => ({ from: at(k), to: o[i + 1] ? at(o[i + 1][0]) : l.to, text: x.replace(/[,.]$/, '') }))
 }))
 
+// ---------- bóng khe kẽ: tính từ độ sâu, nửa độ phân giải, nhân lên hình ----------
+S.traverse((o) => { if (o.isMesh && o.castShadow && !(o.material.transparent)) o.layers.enable(1) })
+const aoD = new T.WebGLRenderTarget(540, 960, { depthTexture: new T.DepthTexture(540, 960, T.UnsignedIntType) }), aoT = new T.WebGLRenderTarget(540, 960), flat = new T.MeshBasicMaterial({ side: T.DoubleSide, colorWrite: false })
+const quad = (frag, u, o = {}) => { const s = new T.Scene(), m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: u, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: frag, ...o })); m.frustumCulled = false; s.add(m); return s }
+const uAO = { d: { value: aoD.depthTexture }, P: { value: new T.Matrix4() }, I: { value: new T.Matrix4() } }, uMix = { t: { value: aoT.texture }, k: { value: 1 } }
+const aoS = quad(`varying vec2 v;uniform sampler2D d;uniform mat4 P,I;
+vec3 at(vec2 u){vec4 q=I*vec4(vec3(u,texture2D(d,u).r)*2.-1.,1.);return q.xyz/q.w;}
+void main(){vec3 p=at(v);if(-p.z>1600.){gl_FragColor=vec4(1.);return;}vec2 e=vec2(1./540.,1./960.);
+vec3 r=at(v+vec2(e.x,0.))-p,l=p-at(v-vec2(e.x,0.)),t=at(v+vec2(0.,e.y))-p,b=p-at(v-vec2(0.,e.y));vec3 n=normalize(cross(abs(r.z)<abs(l.z)?r:l,abs(t.z)<abs(b.z)?t:b));
+vec2 c=floor(mod(gl_FragCoord.xy,4.));float a0=(c.x*4.+mod(c.y*2.+c.x,4.))/16.*6.2832,o=0.;
+for(int i=0;i<14;i++){float f=(float(i)+.5)/14.,a=a0+float(i)*2.4,R=i<7?2.2:9.;f=i<7?f*2.:f*2.-1.;vec2 u=v+vec2(cos(a),sin(a))*f*R*vec2(P[0][0],P[1][1])*.5/-p.z;vec3 w=at(u)-p;float L=length(w)+1e-4;o+=max(0.,dot(w,n)/L-.12)*smoothstep(R*1.6,R*.5,L);}
+gl_FragColor=vec4(vec3(clamp(1.-o/14.*2.6,0.,1.)),1.);}`, uAO)
+const mixS = quad('varying vec2 v;uniform sampler2D t;uniform float k;void main(){float s=0.;for(int x=0;x<4;x++)for(int y=0;y<4;y++)s+=texture2D(t,v+(vec2(float(x),float(y))-1.5)/vec2(540.,960.)).r;s/=16.;gl_FragColor=vec4(vec3(mix(1.,s,k)),1.);}', uMix, { transparent: true, blending: T.CustomBlending, blendSrc: T.DstColorFactor, blendDst: T.ZeroFactor })
+const oc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), bloom = document.getElementById('bloom').getContext('2d')
+function shade3(n, dist) {
+  const k = cl((1700 - dist) / 600); if (k > 0) {
+    const sh = R.shadowMap.needsUpdate; R.shadowMap.needsUpdate = false; S.overrideMaterial = flat; cam.layers.set(1); R.setRenderTarget(aoD); R.clear(); R.render(S, cam); S.overrideMaterial = null; cam.layers.set(0); R.shadowMap.needsUpdate = sh
+    uAO.P.value.copy(cam.projectionMatrix); uAO.I.value.copy(cam.projectionMatrixInverse); R.setRenderTarget(aoT); R.render(aoS, oc); R.setRenderTarget(null)
+  }
+  R.render(S, cam)
+  if (k > 0) { uMix.k.value = k * (.95 - .35 * n); R.autoClear = false; R.render(mixS, oc); R.autoClear = true }
+  const g = bloom, a = on01(n, .1, .6); g.clearRect(0, 0, 270, 480); if (a > 0) { g.globalAlpha = a * .5; g.filter = 'brightness(.62) contrast(3.2) blur(3px)'; g.drawImage(R.domElement, 0, 0, 270, 480); g.globalAlpha = a * .28; g.filter = 'brightness(.62) contrast(3.2) blur(11px)'; g.globalCompositeOperation = 'lighter'; g.drawImage(R.domElement, 0, 0, 270, 480); g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.globalAlpha = 1 }
+}
+
 // ---------- từng khung ----------
 const K = SPEC.cam, cv = (f) => curve(K.map((k) => [k.t, f(k)])), cx = cv((k) => k.at[0]), cn = cv((k) => k.at[1]), cy = cv((k) => k.y || 0), cd = cv((k) => Math.log(k.dist)), cp = cv((k) => k.pitch), ch = cv((k) => k.head), cb = cv((k) => k.blur || 0)
 const night = curve(SPEC.sky.map((k) => [k.t, k.night])), lift = curve(SPEC.build.lift.map((k) => [k.t, k.v]))
-const mix = (a, b, t) => new T.Color(a).lerp(new T.Color(b), t), io = (t, a, b, i = .45, o = .35) => Math.min(cl((t - a) / i), b == null ? 1 : cl((b - t) / o))
+const mix = (a, b, t) => new T.Color(a).lerp(new T.Color(b), t), dusk = (a, m, b, t) => t < .5 ? mix(a, m, ease(t * 2)) : mix(m, b, ease(t * 2 - 1)), on01 = (n, a, b) => ease((n - a) / (b - a)), io = (t, a, b, i = .45, o = .35) => Math.min(cl((t - a) / i), b == null ? 1 : cl((b - t) / o))
 let last = null, shadowKey = ''
 window.seek = (t) => {
   if (t === last) return; last = t
@@ -398,12 +510,14 @@ window.seek = (t) => {
   cam.up.set(Math.sin(he) * Math.sin(pi), Math.cos(pi), -Math.cos(he) * Math.sin(pi)); cam.lookAt(tx, ty, -tn)
   cam.near = Math.max(1, dist * .03); cam.far = 34000; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); sky.position.copy(cam.position)
   const hi = cl((dist - 900) / 3500) // càng cao càng dịu màu
-  sun.color.copy(mix('#fff0d8', '#6d8fd0', n)); sun.intensity = (3.1 - 2.55 * n) * (1 - .2 * hi); hemi.color.copy(mix('#dcebf5', '#6076a4', n)); hemi.groundColor.copy(mix('#8f8a78', '#1b2230', n)); hemi.intensity = (1.75 - .55 * n)
-  const hz = mix('#b5cbd6', '#2a3357', n); S.fog.color.copy(hz); S.fog.near = 1500 + dist * 1.4; S.fog.far = 9500 + dist * 6; sky.material.uniforms.a.value.copy(mix('#c7dae2', '#4d4468', n)); sky.material.uniforms.b.value.copy(mix('#5d9fd0', '#0a1330', n))
+  sun.color.copy(dusk('#ffe2b8', '#f0a07c', '#6d8fd0', n)); sun.intensity = (3.5 - 2.95 * n) * (1 - .25 * hi); hemi.color.copy(dusk('#c3d6e6', '#8f8db4', '#5268a0', n)); hemi.groundColor.copy(mix('#7d725e', '#1b2230', n)); hemi.intensity = (1.35 + .4 * hi) * (1 - n) + 1.25 * n
+  const hz = dusk('#b5cbd6', '#8d7398', '#1d2a55', n); S.fog.color.copy(hz); S.fog.near = (420 + dist * 1.1) * (1 - hi) + (1500 + dist * 1.4) * hi; S.fog.far = (5200 + dist * 5) * (1 - hi) + (9500 + dist * 6) * hi; sky.material.uniforms.a.value.copy(dusk('#bcd6e6', '#c98d98', '#4a3a62', n)); sky.material.uniforms.b.value.copy(dusk('#5d9fd0', '#5d5590', '#0a1534', n))
   R.toneMappingExposure = 1.02 + .12 * n
-  for (const m of lit) m.emissiveIntensity = m === wallM ? n * 1.1 : .05 + n * 1.25
-  for (const m of lampGlow) m.emissiveIntensity = n * .17
-  pool.emissiveIntensity = .25 + n * 1.3; lampM.material.opacity = tailM.material.opacity = n; lampM.visible = tailM.visible = n > .05
+  G0.uN.value = n; G0.uA.value.copy(sky.material.uniforms.a.value); G0.uB.value.copy(sky.material.uniforms.b.value)
+  for (const m of lampGlow) m.emissiveIntensity = on01(n, .22, .6) * m.userData.k
+  for (const m of [roofM, ledgeM]) m.color.setRGB(1 - .3 * n, 1 - .36 * n, 1 - .52 * n)
+  led.color.set('#8a7a66').lerp(new T.Color('#ffc98a'), on01(n, .05, .3)).multiplyScalar(1 + .5 * n); lampH.color.set('#b9bcbd').lerp(new T.Color('#ffe6bd'), on01(n, .22, .4)).multiplyScalar(1 + n); lampPts.material.opacity = on01(n, .22, .4) * .9; lampPts.visible = n > .22 && dist < 1500;
+  lampM.material.opacity = tailM.material.opacity = n; lampM.visible = tailM.visible = n > .05
   const b = SPEC.build, lf = lift(t); let moving = false
   for (const p of parts) { const a = (t - b.rise - p.k * b.step) / .75, e = out(a); p.g.visible = a > 0; p.g.position.y = p.y + (1 - e) * 26 + lf * p.lift; p.g.scale.setScalar(.92 + .08 * e); if (p.g.userData.col) p.g.visible = a > 0 && lf < .3; if (a > 0 && a < 1) moving = true }
   const sk = `${moving ? t : t > b.rise}|${lf.toFixed(2)}|${n > .97}`; if (sk !== shadowKey) { shadowKey = sk; R.shadowMap.needsUpdate = true }
@@ -413,8 +527,8 @@ window.seek = (t) => {
   for (const r of routes) { const o = io(t, r.from, r.to, .2, .5), u = r.g.material.uniforms; r.g.visible = o > 0; u.w.value = dist * (r.w || .0055); u.p.value = r.g.len * ease((t - r.from) / r.dur); u.o.value = o }
   for (const m of clouds) { m.visible = t < 12 && m.position.y < cam.position.y * 1.02; // mây chỉ dùng cho cú lao xuống mở đầu
     m.material.opacity = cl((cam.position.y - m.position.y) / 1400) * .95 }
-  drive(t); R.render(S, cam)
-  const bl = cb(t); $('gl').style.filter = bl > .02 ? `blur(${(bl * 13).toFixed(1)}px) brightness(${1 - .22 * bl})` : 'none'; $('gl').style.transform = bl > .02 ? `scale(${1 + bl * .04})` : ''
+  drive(t); shade3(n, dist)
+  const bl = cb(t); $('gl').style.filter = bl > .02 ? `blur(${(bl * 13).toFixed(1)}px) brightness(${1 - .22 * bl})` : 'none'; $('bloom').style.filter = $('gl').style.filter; $('gl').style.transform = bl > .02 ? `scale(${1 + bl * .04})` : ''
 
   let any = 0
   for (const h of heads) { const o = io(t, h.from, h.to, .15, .3); any = Math.max(any, o); h.d.style.display = o > 0 ? '' : 'none'; h.d.style.opacity = o; for (const l of h.ls) { const a = (t - (l.at ?? h.from)) / .42, e = out(a); l.d.style.opacity = cl(a * 1.6); l.d.style.transform = l.kind === 'to' ? `scale(${.7 + .3 * back(a)})` : `translateY(${(1 - e) * 34}px)`; l.d.style.filter = a < 1 ? `blur(${(1 - e) * 9}px)` : 'none' } }
