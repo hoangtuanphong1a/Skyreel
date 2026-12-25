@@ -2,6 +2,102 @@
 
 Mỗi ngày một mục, mới nhất ở trên. Mỗi mục: đã thử gì, kết quả (đã chạy thật hay chỉ là giả định), bài học, sửa skill chỗ nào.
 
+## 2026-12-25: dựng trang chủ mới theo mockup v3
+
+**User yêu cầu:** "giao diện hôm qua khá tốt, bắt đầu build lại trang chủ cho SkyReel và dùng cho đúng logo". Sau đó: video giữa vòng phải hiện ngay khi quay tới, không chờ.
+
+**Đã làm (web):**
+- `HomePage.tsx`: tiêu đề serif Playfair Display (cài `@fontsource/playfair-display`, tự host, có bộ chữ tiếng Việt), dòng hai in nghiêng màu sky; hai thẻ kính nghiêng hai bên (chỉ hiện khi màn từ 1360px); con dấu chữ chạy vòng; composer giữ nguyên logic, viền gradient luôn bật; dưới cùng là thẻ Gần đây (3 dự án) và Công cụ (Làm nét ảnh, Tệp). Bỏ khối ô "thử câu mẫu" cũ.
+- `components/SampleOrbit.tsx` (mới): vòng 3D các mẫu từ `/mau/mau.json`, kéo chuột/vuốt để quay, mẫu ở giữa phát trong khung; bấm khung mở màn xem lớn (dùng lại `Viewer` của trang Mẫu, thêm nút và phím trước/sau); phím mũi tên và Enter dùng được; tự chuyển mẫu sau 6 giây để yên. Không có manifest thì ẩn.
+- Logo: header vẫn dùng `ui/Logo` (`/brand/mark-clear.png`), mockup dùng icon tạm nên không chép icon đó.
+- Sửa độ trễ: trước chờ vòng dừng hẳn mới chọn, thêm 280ms mờ và tải video mới mỗi lần đổi. Giờ chọn ngay khi một mẫu quay tới giữa (cả lúc đang kéo), mọi video nằm sẵn chồng nhau trong khung, mẫu kề bên tải trước.
+
+**Đã chạy thật:** tsc sạch, oxlint sạch ở file mới, 13 test pass (3 test mới cho vòng mẫu). Kiểm trên trình duyệt (tab riêng, tài khoản khachhang): 1440px và 390px không tràn ngang, logo đúng, kéo vòng đổi video ngay, thả tay 150ms là mẫu mới đã phát, mở/đổi/đóng màn xem lớn được.
+
+**Chưa kiểm:** điện thoại thật, máy yếu (12 video trong khung, chỉ mẫu đang chọn và hai mẫu kề tải đầy đủ).
+
+## 2026-12-24 (tối, tiếp): prompt cho từng video mẫu
+
+**User yêu cầu:** ghi prompt của từng video và đặt cạnh video, để VS Code làm nút sao chép prompt.
+
+**Đã làm:** 15 file `prompt.txt` trong `engine/samples/`, mỗi thư mục video một file (UTF-8). Không viết cho các kiểu user đã bỏ: 5, 10, 11, 12. Đây là prompt viết lại từ video đã xong, không phải nguyên văn lời chat, và chưa chạy thử lại từ đầu bằng prompt.
+
+## 2026-12-24 (tối, tiếp): đưa video mẫu lên trang /mau, viết catalog bài học cho agent
+
+**User yêu cầu:** đưa toàn bộ video mẫu trong `engine/samples` (dựng trên Claude app) lên web SkyReel, và học hết các video này cho agent làm.
+
+**Đã làm:** script mới `engine/xuat-mau-web.py`: nén mỗi mẫu về 720x1280 kèm ảnh bìa, ghi `web/public/mau/mau.json` (16 mẫu, sau còn 12). Thư mục này thêm vào `.gitignore`, vì có dữ liệu tờ rơi người quen và thương hiệu P/S thật. Trang `/mau` (`TemplatesPage.tsx`) viết lại: nhóm theo loại (BĐS, sản phẩm, giải thích, hiệu ứng vệ tinh), nút lọc tự làm, rê chuột phát thử không tiếng, bấm mở khung xem có tiếng kèm kiểu, thời lượng, giọng. Không có `mau.json` thì hiện trạng thái trống như cũ. Catalog mới `skills/quy-trinh-video/MAU-DA-LAM.md`: bảng mẫu, trạng thái duyệt, mạch lời từng mẫu, bài học, quy luật chung. `quy-trinh-video` trỏ tới file này ở bước "Trước khi bắt đầu".
+
+**Đã chạy thật:** xuất 16 mẫu bằng ffmpeg; `tsc -b` sạch; test `TemplatesPage.test.tsx` 4/4 qua.
+
+**Bài học:** kiểu 10 (so sánh hai khu) đã bị anh bỏ nên không đưa lên trang mẫu, catalog ghi "Bỏ". Không đưa các bản thử kỹ thuật (`ghep/end`, `sat`, `tr`, `kling30`, `peninsula/cmp-25d`, `sat-test`, `so-sanh`) và `skill-bds` v1, v2.
+
+**User bỏ:** Peninsula 12B, bản bay 2.5D, ghép vệ tinh với clip Kling (sản phẩm train lỗi) và hiệu ứng cắt khối đất. Đã gỡ khỏi trang mẫu, ghi "Bỏ" trong catalog, chuyển `engine/samples/peninsula`, `ghep`, `ve-tinh/5-khoi-dat` vào Thùng rác.
+
+**Còn thiếu:** trạng thái "thử" của nhiều mẫu là do anh chưa nhận xét riêng; chưa đăng mẫu nào nên chưa có số liệu lượt xem.
+
+## 2026-12-24 (tối, tiếp): 5 phong cách mới, không giống ảnh vệ tinh
+
+**User yêu cầu:** bỏ hẳn kiểu so sánh hai khu; làm thêm 5 video phong cách khác, không dùng lại mẫu có sẵn, không trùng lặp.
+
+**Đã làm:** kiểu hình mới `engine/styles/ban-do-nghe-thuat/` gồm: gạch đồ chơi, sách giấy nổi, tranh màu nước, hành tinh tí hon, mạ vàng. Mẫu và video ở `engine/samples/ve-tinh-3/`. Vẫn là Đà Nẵng, dữ liệu phố và nhà thật, 6 giây mỗi video.
+
+**Đã chạy thật:** dựng đủ 5 video trên Linux, xem ảnh tĩnh và dải khung hình từng video. Chưa chạy trên Windows. Claude không nghe được nhạc bằng tai.
+
+**Bài học:** muốn khác hẳn thì đổi chất liệu và cách mở cảnh, không chỉ đổi góc máy; quả cầu còn phẳng thì đừng quay quanh tâm, cảnh sẽ trượt đi cả cây số; tấm sáng quá mạnh trong phòng phản chiếu làm nền đen loá trắng.
+
+**User nhận xét:** bỏ kiểu gạch đồ chơi và sách giấy nổi vì sai tiêu chí "video triệu đô". Từ nay chọn phong cách phải sang và đắt tiền trước, lạ mắt sau.
+
+**Còn thiếu:** user chưa chọn phong cách nào để làm tiếp cho dự án thật.
+
+## 2026-12-24 (tối, tiếp): thêm 5 kiểu video vệ tinh, từ kiểu 6 đến kiểu 10
+
+**User yêu cầu:** hỏi thêm ý tưởng, rồi bảo làm thêm 5 video. Trong 6 ý đã đưa, bỏ ý phân lô theo giá vì cần bảng hàng thật.
+
+**Đã làm:** thêm vào `engine/styles/ve-tinh/`: vòng 5, 10, 15 phút; bay theo đường ra sân bay; từ đất trống mọc lên thành phố; nắng, mây, mưa; so sánh hai khu. Script mới `engine/duong-di.py`. `ban-do.py` thêm `cayTam`. Mẫu và video ở `engine/samples/ve-tinh-2/`.
+
+**Đã chạy thật:** dựng đủ 5 video trên Linux, xem ảnh tĩnh và dải khung hình từng video. Chưa chạy trên Windows. Claude không nghe được nhạc bằng tai.
+
+**Bài học:** ảnh vệ tinh 10 m bị mờ khi máy quay xuống thấp, vẽ thêm lớp đường nét cao từ dữ liệu mở (`son`) thì rõ; nhãn ở mép phải tự lùi vào màn hình.
+
+**User nhận xét:** không đánh giá cao kiểu 10 (so sánh hai khu), dừng làm mẫu này.
+
+**Còn thiếu:** số phút là ước tính, chưa đối chiếu với đi thực tế.
+
+## 2026-12-24 (tối, tiếp): 5 kiểu video vệ tinh, mỗi video 6 giây
+
+**User yêu cầu:** 5 video vệ tinh khác kiểu, khác bối cảnh, cùng một chỗ, mỗi video 6 giây, không lấy Thủ Thiêm.
+
+**Đã làm:** chọn cửa sông Hàn, Đà Nẵng. Kiểu hình mới `engine/styles/ve-tinh/` gồm: từ vũ trụ lao xuống, từng năm 2017 đến 2026, ngày sang đêm, quét radar, khối đất cắt rời. Script mới `anh-ve-tinh.py`, `nhac-nen.py`; `ban-do.py` thêm `nhaDay`; `render.mjs` nhận mọi đường dẫn trong `map` và bỏ bước vẽ lặp khi trang không có ảnh. Mẫu và video ở `engine/samples/ve-tinh/`.
+
+**Đã chạy thật:** dựng đủ 5 video trên Linux, xem ảnh tĩnh và dải khung hình từng video. `anh-ve-tinh.py` đã chạy lại từ đầu ở thư mục khác. Chưa chạy trên Windows. Claude không nghe được nhạc bằng tai.
+
+**Bài học:** hiểu nhầm "5 video khác bối cảnh" thành 5 địa điểm, nên hỏi lại ý "kiểu" trước; biển trong ảnh ghép hay bị ô vuông, tô lại theo khoảng cách tới bờ thì sạch.
+
+**Còn thiếu:** danh sách dự án có thật của user để đổi địa điểm.
+
+## 2026-12-24 (tối): video quảng bá sản phẩm 30 giây, thử với bàn chải điện P/S
+
+**User yêu cầu:** làm video 30 giây quảng bá sản phẩm theo tinh thần clip mẫu (bình giữ nhiệt, 9,5 giây), nhưng dựng lại hết bối cảnh, giọng, chuyển cảnh, hình sản phẩm. Thử với bàn chải điện P/S. Sau đó: giọng nữ ngọt ngào; nghe 4 giọng thì khen cả bốn, bảo lưu hết và dùng giọng 2 (Ngọc Huyền) làm chính.
+
+**Đã làm:** skill mới `skills/video-san-pham/`; kiểu hình `engine/styles/san-pham/`; bàn chải và phòng tắm 3D bằng Blender ở `engine/blender/ban-chai.py`, nội suy khung bằng RIFE ở `engine/blender/noi-khung.py`; 4 giọng ở `engine/giong-nu/`; `hieu-ung.py` thêm tiếng rung, nước, bọt, chuông; `am-thanh.py` thêm `tail`; `render.mjs` nhận `spec.frames`. Mẫu: `engine/samples/ban-chai/`.
+
+**Nguồn số liệu:** [trang sản phẩm P/S](https://www.psvietnam.vn/ban-chai-dien-s100-pro.html), [trang bảo hành P/S](https://www.psvietnam.vn/ban-chai-dien-s100-pro/dang-ky-bao-hanh-1-doi-1.html). Màu và dáng theo bài mô tả của miui.vn.
+
+**Đã chạy thật:** dựng đủ 717 khung và ghép trọn video 29,8 giây trên Linux; xem ảnh tĩnh giữa cảnh và lúc chuyển cảnh; máy nghe lại cả bài có nhạc, đủ lời. Chưa chạy Blender trên Windows. Cảnh đứng yên dựng 1 trong 3 khung (bọt: 1 trong 2), phần còn lại do RIFE nội suy.
+
+**Bài học:** chốt giọng trước khi dựng hình; dòng quang học thường làm méo lá cây và mép gương, RIFE thì không; phải dựng cả căn phòng sau máy quay thì gương và crôm mới thật.
+
+**Còn thiếu:** bàn chải dựng theo mô tả, chưa có ảnh thật để khớp từng chi tiết; chính sách bảo hành trên trang P/S ghi từ 15/7/2022, chưa xác nhận còn áp dụng; Claude không nghe được giọng bằng tai.
+
+## 2026-12-24 (tối): ban-do-3d, chiều sâu và đèn phòng lúc trời tối
+
+**User nhận xét:** mẫu hơn ở chiều sâu và khác biệt sáng tối, trời tối thì các phòng lên đèn rất đẹp.
+
+**Đã làm:** `engine/styles/ban-do-3d/compose.html` chuyển ngày sang đêm rõ hơn, phòng lên đèn dần, bóng tiếp xúc; `spec.json` mẫu savila đổi mốc hoàng hôn và đưa máy quay gần hơn (bản cũ: `spec-v1.json`).
+
+**Đã chạy thật:** khoảng 20 ảnh tĩnh các mốc ngày, chạng vạng, đêm. Chưa dựng lại video, theo lời user.
+
 ## 2026-12-24 (chiều, tiếp): nâng chất lượng ngôi nhà trong ban-do-3d
 
 **User hỏi:** có cải thiện chất lượng ngôi nhà được không. Sau đó bảo không cần dựng lại video.

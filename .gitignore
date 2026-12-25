@@ -36,3 +36,6 @@ server/storage/
 
 # Engine nhị phân tải về (Real-ESRGAN...), không đẩy lên repo
 engine/bin/
+
+# bản web của video mẫu (xuất từ engine/samples), chỉ giữ ở máy
+web/public/mau/

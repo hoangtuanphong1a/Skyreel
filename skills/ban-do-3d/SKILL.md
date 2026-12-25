@@ -23,14 +23,27 @@ Cần để nhà trông thật: 3 đến 5 phối cảnh nhiều góc, mặt b�
 | Kiểu | Hợp với | Tình trạng |
 |---|---|---|
 | 1. Bay xuống thành phố 3D | Căn hộ, nhà phố trong đô thị | Có code, mẫu `savila` |
-| 2. Dòng thời gian cùng một chỗ | Khu đang lên | Đã thử ảnh tĩnh, chưa có code |
-| 3. Vòng 5, 10, 15 phút | Căn hộ gia đình | Chưa thử |
-| 4. Bám tuyến cao tốc, metro | Đất ven, gần sân bay | Chưa thử |
-| 5. Địa hình núi, hồ, biển | Nghỉ dưỡng | Đã thử ảnh tĩnh, chưa có code |
+| 2. Dòng thời gian cùng một chỗ | Khu đang lên | Có code: kiểu hình `ve-tinh`, `kieu: 2` |
+| 3. Vòng 5, 10, 15 phút | Căn hộ gia đình | Có code: `ve-tinh`, `kieu: 6` |
+| 4. Bám tuyến đường | Đất ven, gần sân bay | Có code: `ve-tinh`, `kieu: 7` |
+| 5. Địa hình núi, hồ, biển | Nghỉ dưỡng | Có núi thật trong `ve-tinh`, chưa có video riêng |
 | 6. Sa bàn trắng, khu đất nổi màu | Cao cấp, tối giản | Chưa thử |
 | 7. Phân lô sáng theo giá | Đất nền, biệt thự | Chưa thử |
-| 8. Thành phố đêm | Trung tâm, ven sông | Có một đoạn trong `savila` |
+| 8. Thành phố đêm | Trung tâm, ven sông | Có code: `ve-tinh`, `kieu: 3` |
 | 9. Vệ tinh nối flycam hoặc phối cảnh | Dự án đã có hình thật | Chưa thử |
+| 10. Từ vũ trụ lao xuống | Mở đầu mọi video vị trí | Có code: `ve-tinh`, `kieu: 1` |
+| 11. Quét radar công nghệ | Nói về vị trí, bán kính | Có code: `ve-tinh`, `kieu: 4` |
+| 12. Khối đất 3D cắt rời, nền trắng | Tổng quan khu vực, tối giản | Có code: `ve-tinh`, `kieu: 5` |
+| 13. Từ đất trống mọc lên thành phố | Khu đô thị mới | Có code: `ve-tinh`, `kieu: 8` |
+| 14. Nắng, mây, mưa, cầu vồng | Video tạo cảm xúc | Có code: `ve-tinh`, `kieu: 9` |
+| 15. So sánh hai khu | Không dùng | User không đánh giá cao (2026-12-24), đừng làm và đừng gợi ý lại |
+| 16. Thành phố gạch đồ chơi | Không dùng | User bỏ (2026-12-24): sai tiêu chí "video triệu đô", đừng làm và đừng gợi ý lại |
+| 17. Sách giấy nổi | Không dùng | User bỏ (2026-12-24): sai tiêu chí "video triệu đô", đừng làm và đừng gợi ý lại |
+| 18. Tranh màu nước | Nhẹ nhàng, nghỉ dưỡng | Có code: `ban-do-nghe-thuat`, `canh: mau-nuoc` |
+| 19. Hành tinh tí hon | Mở đầu gây tò mò | Có code: `ban-do-nghe-thuat`, `canh: hanh-tinh` |
+| 20. Bản đồ mạ vàng | Dự án cao cấp | Có code: `ban-do-nghe-thuat`, `canh: ma-vang` |
+
+**Tiêu chí của user là "video triệu đô":** hình phải sang, đắt tiền, hợp bất động sản cao cấp. Không làm kiểu đồ chơi, thủ công, hoạt hình trẻ con.
 
 Chọn theo điểm mạnh nhất của dự án. Hai video liền nhau phải khác ít nhất ba thứ: kiểu chính, cảnh mở đầu, bảng màu, cách máy quay đi, câu mở lời. Ghi lựa chọn vào `docs/NHAT-KY.md` để lần sau tránh trùng.
 
@@ -65,6 +78,41 @@ node engine/render.mjs --spec engine/samples/<tên>/spec.json --out engine/sampl
 6. **Duyệt ảnh tĩnh** bằng `anh-tinh.mjs`, ít nhất một mốc mỗi đoạn. Soi: nhãn bị cắt mép, chữ đè nhau, nhà ra ngoài khung, mây, màu đêm. Dự án mới thì gửi user duyệt dáng nhà và màu trước khi render.
 7. **Render.** Không có card đồ hoạ thì khoảng 1 đến 1,5 khung mỗi giây với 3 phần chạy song song. Chia bằng `--from/--to`, mỗi phần một `--out`, rồi ghép bằng ffmpeg.
 8. **Kiểm file cuối:** độ dài, đủ khung, không có đoạn đứng hình, không giật ở chỗ ghép, máy nghe lại lời đọc.
+
+## Video ngắn 6 giây, không giọng (kiểu hình `ve-tinh`)
+
+Mẫu: `engine/samples/ve-tinh/` (kiểu 1 đến 5) và `engine/samples/ve-tinh-2/` (kiểu 6 đến 10, dùng chung ảnh với bộ đầu), mười video cùng ở cửa sông Hàn, Đà Nẵng, mỗi thư mục con một kiểu. User muốn "nhiều kiểu" nghĩa là nhiều cách thể hiện ở cùng một chỗ, không phải nhiều địa điểm.
+
+```bash
+pip install opencv-python scipy
+python engine/ban-do.py engine/samples/<tên>         # như kiểu 1; thêm "nhaDay" để lấy dày nhà và đường khi máy quay ở cao
+python engine/anh-ve-tinh.py engine/samples/<tên>    # ảnh miền, tỉnh, độ cao, ảnh từng năm, cân màu, mặt nạ nước
+python engine/duong-di.py engine/samples/<tên>       # chỉ kiểu 6, 7, 10: số phút và tuyến đường; cần "di" trong ban-do.json
+python engine/nhac-nen.py engine/samples/<tên>/<kiểu> 7 && python engine/hieu-ung.py engine/samples/<tên>/<kiểu>
+node engine/anh-tinh.mjs --spec engine/samples/<tên>/<kiểu>/spec.json --out <thư mục tạm> 0.5 2 4 5.8
+node engine/render.mjs --spec engine/samples/<tên>/<kiểu>/spec.json --out <file.mp4>
+```
+
+- Cú pháp spec ở đầu `engine/styles/ve-tinh/compose.html`, cảnh 3D ở `canh.js`. `nhac-nen.py` rồi `hieu-ung.py`, đúng thứ tự, mỗi thứ một lần.
+- **Ô ảnh phải phủ đủ vùng.** Đà Nẵng dùng `48/P/ZC`; ô `49/P/BT` thiếu 22% phía tây.
+- **Đổi năm không nháy màu:** `anh-ve-tinh.py` kéo màu mọi năm về một năm chuẩn và tô lại nước. Xem `goc-nam/`, chọn ảnh ít mây bằng `anhNam.chon`. Vì vậy dòng nguồn phải ghi "đã cân màu".
+- **Cảnh thấy cả nước phải có nhãn Quần đảo Hoàng Sa và Quần đảo Trường Sa (Việt Nam).** Kiểu 1 tự thêm, đừng bỏ.
+- Dòng nguồn thêm "ESA WorldCover · Copernicus DEM", kiểu 1 thêm "NASA".
+- Mái nhà lấy màu thẳng từ ảnh vệ tinh nên khối nhà ăn vào nền. Nhà thiếu chiều cao thì đoán theo diện tích, nên luôn ghi "Nhà: mô hình minh hoạ".
+- **Số phút là ước tính.** `duong-di.py` đi theo mạng đường thật nhưng tốc độ là con số đoán, không xét đường một chiều và kẹt xe. Luôn ghi dòng "Thời gian ước tính theo đường bộ, chưa tính kẹt xe". Dự án thật thì đi thử hoặc đối chiếu bản đồ chỉ đường trước khi đăng.
+- Kiểu 10 lấy số từ `duong-di.js` chép tay vào `the`; đổi điểm thì sửa cả hai. Ô xanh là bên gần hơn.
+- Kiểu 9 phải ghi "Mây mưa: mô phỏng".
+- Đổi chỗ khác: đổi `ban-do.json`, chạy lại hai lệnh dữ liệu, sửa `tam`, `anh`, `tinh`, `vung`, điểm máy quay và nhãn trong spec.
+
+## Video 6 giây kiểu nghệ thuật (kiểu hình `ban-do-nghe-thuat`)
+
+Cùng dữ liệu thật nhưng vẽ lại bằng chất liệu khác, nên không giống ảnh vệ tinh. Mẫu: `engine/samples/ve-tinh-3/` (thư mục 11 đến 15). Mỗi cảnh là một file `.js` trong `engine/styles/ban-do-nghe-thuat/`, phần chung ở `chung.js`.
+
+- Dữ liệu cần: `du-lieu.js` và `nuoc.png`, làm bằng hai lệnh dữ liệu ở mục trên. Nhạc, ảnh tĩnh, render dùng đúng các lệnh ở mục trên.
+- Đổi chỗ: đổi `map.data`, `map.nuoc`, `tam`. Sách nổi thì đặt `tam` cho gáy sách trùng dòng sông. Cầu Rồng và chữ trên bìa đang viết thẳng trong `sach.js`, thành phố khác phải sửa.
+- Thuyền trong tranh màu nước đặt bằng `thuyen: [[n, vị trí ngang 0..1]]`; máy tự tìm mặt nước.
+- Chiều cao nhà đã phóng lên cho dễ thấy, nên dòng nguồn phải ghi "minh hoạ".
+- Thêm chất liệu mới: thêm một file cảnh, không chép lại cảnh cũ rồi đổi màu. User muốn mỗi video một phong cách khác hẳn.
 
 ## Nhịp của mẫu Savila
 

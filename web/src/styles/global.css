@@ -6,12 +6,15 @@
 @import '@fontsource/be-vietnam-pro/700.css';
 @import '@fontsource/jetbrains-mono/400.css';
 @import '@fontsource/jetbrains-mono/500.css';
+@import '@fontsource/playfair-display/500.css';
+@import '@fontsource/playfair-display/500-italic.css';
 
 @custom-variant editor (&:where([data-theme='editor'], [data-theme='editor'] *));
 
 @theme inline {
   --font-sans: 'Be Vietnam Pro', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-display: 'Playfair Display', Georgia, serif;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
@@ -85,8 +88,8 @@ body {
 /* Khung soạn trang chủ: viền gradient mảnh khi focus, ô nhập bên trong không viền riêng */
 .composer {
   border: 1px solid transparent;
-  background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(var(--border-strong), var(--border)) border-box;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 40px 90px -40px rgb(0 119 182 / 0.55), 0 2px 6px rgb(0 0 0 / 0.3);
+  background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(100deg, var(--c-cyan), var(--c-sky) 38%, var(--border) 55%, var(--c-blue) 85%) border-box;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 4px rgb(0 180 216 / 0.06), 0 30px 90px -30px rgb(0 180 216 / 0.45), 0 2px 6px rgb(0 0 0 / 0.3);
   transition: box-shadow .3s;
 }
 .composer:focus-within, .composer.is-drag {
@@ -97,3 +100,17 @@ body {
 
 /* Ảnh vệ tinh nhuộm navy cho nền tối */
 .sat-duotone { filter: grayscale(1) contrast(1.15) brightness(0.9); mix-blend-mode: luminosity; }
+
+/* Trang chủ: kính mờ (nhãn trên vòng mẫu, thẻ nổi), khung video giữa vòng, nền loang, con dấu xoay */
+.glass {
+  background: rgb(18 27 46 / 0.55);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.06), 0 16px 30px -18px rgb(0 0 0 / 0.5);
+}
+@media (prefers-reduced-transparency: reduce) { .glass { background: var(--surface-2); backdrop-filter: none; -webkit-backdrop-filter: none; } }
+.hero-reel { box-shadow: 0 0 0 8px rgb(12 19 34 / 0.85), 0 0 0 9px rgb(255 255 255 / 0.1), 0 50px 90px -30px rgb(0 0 0 / 0.8), 0 0 120px -20px rgb(0 180 216 / 0.45); }
+.home-wash { background: radial-gradient(70% 50% at 50% 8%, rgb(3 4 94 / 0.55), transparent 70%), radial-gradient(40% 30% at 50% 78%, rgb(0 119 182 / 0.22), transparent 70%); }
+.seal-spin { animation: seal-spin 26s linear infinite; }
+@keyframes seal-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .seal-spin { animation: none; } }

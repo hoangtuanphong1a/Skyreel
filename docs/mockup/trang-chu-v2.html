@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkyReel · Trang chủ v2 (bản xem trước)</title>
+<!-- Bản xem trước tĩnh. Font và icon lấy qua CDN chỉ để xem; khi triển khai dùng font tự host và @phosphor-icons/react như web hiện tại. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
+<style>
+  :root {
+    --navy: #03045E; --blue: #0077B6; --cyan: #00B4D8; --sky: #90E0EF; --mist: #CAF0F8;
+    --bg: #070B14; --surface: #0C1322; --surface-2: #121B2E; --surface-3: #1A2540;
+    --border: rgb(144 224 239 / 0.09); --border-strong: rgb(144 224 239 / 0.18);
+    --text: #E6F3F8; --text-2: #9DB2C6; --text-3: #6A7E95;
+    --r-xl: 22px; --r-card: 18px; --r-ctl: 10px;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html { background: var(--bg); }
+  body { overflow-x: hidden; color: var(--text); font-family: 'Be Vietnam Pro', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+  /* nền: ảnh hero mờ, phủ navy, chỉ ở phần trên */
+  .backdrop { position: fixed; inset: 0; z-index: -2; overflow: hidden; }
+  .backdrop::before { content: ""; position: absolute; inset: -40px; background: url(../../web/public/media/hero-bg.jpg) center 30% / cover; filter: blur(28px) saturate(1.1); opacity: .35; }
+  .backdrop::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 70% at 50% 0%, rgb(3 4 94 / .35), transparent 60%), linear-gradient(to bottom, rgb(7 11 20 / .55), var(--bg) 78%); }
+
+  /* thanh điều hướng giữ như app hiện tại */
+  .nav { max-width: 1160px; margin: 16px auto 0; display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 18px; border-radius: 999px; background: rgb(12 19 34 / .7); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px var(--border); }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; }
+  .logo i { color: var(--cyan); font-size: 22px; }
+  .tabs { margin: 0 auto; display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: rgb(18 27 46 / .8); }
+  .tabs a { padding: 7px 14px; border-radius: 999px; font-size: 14px; color: var(--text-2); text-decoration: none; }
+  .tabs a.on { background: var(--surface-3); color: var(--text); box-shadow: inset 0 1px 0 rgb(255 255 255 / .06); }
+  .lang { display: flex; gap: 2px; font-size: 12px; font-weight: 600; }
+  .lang span { padding: 6px 8px; border-radius: 999px; color: var(--text-3); }
+  .lang span.on { background: var(--surface-3); color: var(--text); }
+  .btn-new { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 999px; background: var(--cyan); color: #04122A; font-weight: 600; font-size: 14px; }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--navy); font-weight: 700; font-size: 13px; box-shadow: inset 0 0 0 1px var(--border-strong); }
+
+  main { max-width: 1160px; margin: 0 auto; padding: 0 24px 96px; }
+
+  /* lời chào */
+  .hello { text-align: center; padding-top: 76px; }
+  .hello .when { font-size: 14px; color: var(--sky); font-weight: 500; }
+  .hello h1 { margin-top: 10px; font-size: 46px; line-height: 1.12; letter-spacing: -0.02em; font-weight: 700; }
+  .hello h1 .soft { display: inline-block; margin-top: 6px; font-size: .7em; color: var(--text-2); font-weight: 500; letter-spacing: -0.01em; }
+
+  /* sân khấu khung soạn: quầng sáng 2 màu + ma trận tọa độ */
+  .stage { position: relative; max-width: 860px; margin: 44px auto 0; }
+  .glow { position: absolute; z-index: -1; width: 38%; height: 120%; top: -10%; border-radius: 50%; filter: blur(40px); opacity: .85; animation: breathe 7s var(--ease) infinite alternate; }
+  .glow.l { left: -12%; background: radial-gradient(circle at 60% 50%, var(--cyan), transparent 65%); }
+  .glow.r { right: -12%; background: radial-gradient(circle at 40% 55%, var(--blue), rgb(3 4 94 / .6) 45%, transparent 70%); animation-delay: -3.5s; }
+  @keyframes breathe { from { opacity: .6; transform: scale(.96); } to { opacity: .9; transform: scale(1.04); } }
+  .field { position: absolute; z-index: -1; top: -110px; bottom: -110px; width: 40%; overflow: hidden; font-size: 11px; line-height: 18px; letter-spacing: .32em; white-space: pre; pointer-events: none; }
+  .field.l { left: -34%; color: rgb(0 180 216 / .8); -webkit-mask-image: radial-gradient(55% 50% at 78% 48%, #000, transparent 78%); mask-image: radial-gradient(55% 50% at 78% 48%, #000, transparent 78%); }
+  .field.r { right: -34%; color: rgb(144 224 239 / .65); -webkit-mask-image: radial-gradient(55% 50% at 22% 56%, #000, transparent 78%); mask-image: radial-gradient(55% 50% at 22% 56%, #000, transparent 78%); }
+  .field b { font-weight: 400; transition: opacity 1.2s; }
+
+  .composer { position: relative; border-radius: var(--r-xl); border: 1px solid transparent;
+    background: linear-gradient(rgb(10 16 30 / .94), rgb(10 16 30 / .94)) padding-box, linear-gradient(100deg, var(--cyan), var(--sky) 38%, rgb(144 224 239 / .15) 55%, var(--blue) 85%) border-box;
+    box-shadow: -26px 0 60px -18px rgb(0 180 216 / .55), 26px 8px 60px -18px rgb(0 119 182 / .7), 0 30px 80px -30px rgb(0 0 0 / .8), inset 0 1px 0 rgb(255 255 255 / .05); }
+  .row { display: flex; align-items: center; gap: 8px; padding: 12px 12px 0; }
+  .seg { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--surface-2); }
+  .seg button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--text-3); transition: color .2s, background .25s var(--ease); }
+  .seg button:hover { color: var(--text); }
+  .seg button.on { background: var(--surface-3); color: var(--text); box-shadow: inset 0 1px 0 rgb(255 255 255 / .07); }
+  .seg button.on i { color: var(--cyan); }
+  .hint-r { margin-left: auto; padding-right: 8px; font-size: 12px; color: var(--text-3); }
+
+  .write { position: relative; padding: 14px 20px 6px; min-height: 92px; }
+  .write .phd { font-size: 17px; line-height: 1.6; color: var(--text-3); }
+  .write .phd .caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 1px; transform: translateY(3px); background: var(--cyan); animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .write .val { font-size: 17px; line-height: 1.6; color: var(--text); display: none; }
+  .write .tab { position: absolute; right: 20px; bottom: 8px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); }
+  kbd { font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 2px 6px; border-radius: 5px; background: var(--surface-2); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--border-strong); }
+
+  /* trạng thái đã gõ */
+  .typed-only { display: none !important; }
+  body.typed .typed-only { display: flex !important; }
+  body.typed .write .phd, body.typed .write .tab { display: none; }
+  body.typed .write .val { display: block; }
+  .chips-in { flex-wrap: wrap; gap: 6px; padding: 0 20px 10px; }
+  .stat { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: rgb(0 180 216 / .12); color: var(--sky); font-size: 12px; }
+  .stat b { color: var(--text); font-weight: 600; }
+  .file { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 12px; box-shadow: inset 0 0 0 1px var(--border); }
+  .file button { color: var(--text-3); display: grid; }
+
+  .strip { gap: 8px; padding: 2px 20px 12px; overflow-x: auto; }
+  .scene { flex: 0 0 auto; width: 118px; }
+  .scene .th { position: relative; height: 66px; border-radius: 10px; overflow: hidden; background: var(--surface-2) center / cover; box-shadow: inset 0 0 0 1px var(--border); }
+  .scene .th span { position: absolute; left: 6px; bottom: 5px; font-size: 10px; color: var(--mist); text-shadow: 0 1px 6px #000; }
+  .scene p { margin-top: 5px; font-size: 11.5px; color: var(--text-2); line-height: 1.35; }
+  .scene.add .th { display: grid; place-items: center; color: var(--text-3); border: 1px dashed var(--border-strong); background: none; box-shadow: none; }
+
+  .place { margin: 0 12px 10px; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border-radius: var(--r-ctl); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); font-size: 14px; color: var(--text-2); }
+  .place i { color: var(--cyan); font-size: 17px; }
+  .place .ok { margin-left: auto; font-size: 12px; color: var(--sky); }
+
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; padding: 12px; border-top: 1px solid var(--border); }
+  .aspect { display: flex; padding: 3px; border-radius: var(--r-ctl); background: var(--surface-2); }
+  .aspect button { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 9px; border-radius: 7px; font-size: 13px; color: var(--text-3); }
+  .aspect button.on { background: var(--surface-3); color: var(--text); }
+  .aspect .shape { border: 1.5px solid currentColor; border-radius: 2px; }
+  .aspect button.on .shape { border-color: var(--cyan); }
+  .sep { width: 1px; height: 20px; background: var(--border-strong); margin: 0 2px; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 13px; border-radius: 999px; font-size: 13px; color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); transition: color .2s, box-shadow .2s; }
+  .pill:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong); }
+  .pill .ic-c { color: var(--cyan); }
+  .dd { position: relative; }
+  .menu { position: absolute; left: 0; bottom: calc(100% + 8px); width: 250px; padding: 6px; border-radius: 14px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border-strong), 0 20px 50px -10px rgb(0 0 0 / .7); display: none; z-index: 5; }
+  .dd.open .menu { display: block; }
+  .menu button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 9px; font-size: 13px; text-align: left; color: var(--text-2); }
+  .menu button:hover, .menu button.on { background: var(--surface-3); color: var(--text); }
+  .menu small { display: block; font-size: 11px; color: var(--text-3); }
+  .kbd-hint { margin-left: auto; font-size: 11px; color: var(--text-3); display: flex; gap: 4px; align-items: center; }
+  .go { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 18px; border-radius: 999px; font-weight: 600; font-size: 14px; color: #fff;
+    background: linear-gradient(120deg, var(--cyan), var(--blue)); box-shadow: 0 8px 24px -8px rgb(0 180 216 / .7), inset 0 1px 0 rgb(255 255 255 / .25); transition: transform .15s; }
+  .go:active { transform: scale(.97); }
+  .go .ar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgb(3 4 94 / .45); }
+  .go[disabled] { opacity: .45; box-shadow: none; cursor: not-allowed; }
+
+  .plan { margin-top: 14px; text-align: center; font-size: 12px; color: var(--text-3); }
+  .plan a { color: var(--sky); text-decoration: none; font-weight: 500; }
+
+  /* gợi ý dưới khung soạn */
+  .suggest { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 22px; }
+  .suggest button { height: 34px; padding: 0 14px; border-radius: 999px; font-size: 13px; color: var(--text-2); background: rgb(18 27 46 / .75); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px var(--border); transition: color .2s, box-shadow .2s, transform .2s var(--ease); }
+  .suggest button:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong); transform: translateY(-1px); }
+
+  /* ba thẻ kính, rộng khác nhau */
+  .cards { margin-top: 84px; display: grid; gap: 16px; grid-template-columns: 1.05fr 1.5fr .9fr; }
+  .card { border-radius: var(--r-card); padding: 18px; background: rgb(12 19 34 / .62); backdrop-filter: blur(18px); box-shadow: inset 0 0 0 1px var(--border), inset 0 1px 0 rgb(255 255 255 / .04); }
+  .card h2 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text); }
+  .card h2 i { color: var(--text-3); font-size: 16px; }
+  .card h2 a { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--text-3); text-decoration: none; display: inline-flex; align-items: center; gap: 2px; }
+  .card h2 a:hover { color: var(--text); }
+  .recent { margin-top: 14px; display: grid; gap: 4px; }
+  .recent a { display: flex; align-items: center; gap: 12px; padding: 8px; margin: 0 -8px; border-radius: 12px; text-decoration: none; color: inherit; transition: background .2s; }
+  .recent a:hover { background: rgb(26 37 64 / .6); }
+  .recent img { width: 40px; height: 52px; object-fit: cover; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--border); }
+  .recent .n { font-size: 14px; font-weight: 500; }
+  .recent .m { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+  .recent .st { margin-left: auto; font-size: 11px; color: var(--text-3); }
+  .recent .st.ok { color: var(--sky); }
+  .reels { margin-top: 14px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .reel { position: relative; aspect-ratio: 9/16; border-radius: 12px; overflow: hidden; background: var(--surface-2) center / cover; box-shadow: inset 0 0 0 1px var(--border-strong); }
+  .reel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(7 11 20 / .85), transparent 45%); }
+  .reel { color: var(--text); text-decoration: none; }
+  .reel p { position: absolute; z-index: 1; left: 9px; right: 9px; bottom: 8px; font-size: 12px; font-weight: 500; line-height: 1.3; }
+  .reel:hover { transform: translateY(-2px); transition: transform .3s var(--ease); }
+  .tools { margin-top: 14px; display: grid; gap: 8px; }
+  .tool { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: rgb(18 27 46 / .7); box-shadow: inset 0 0 0 1px var(--border); text-decoration: none; color: inherit; transition: box-shadow .2s; }
+  .tool:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
+  .tool .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; color: var(--cyan); background: rgb(0 180 216 / .1); }
+  .tool .n { font-size: 14px; font-weight: 500; }
+  .tool .m { font-size: 12px; color: var(--text-3); margin-top: 1px; }
+  .tool .cr { margin-left: auto; font-size: 11px; color: var(--text-3); }
+
+  /* nút điều khiển bản xem trước (không thuộc thiết kế) */
+  .demo { position: fixed; right: 16px; bottom: 16px; z-index: 20; display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #fff; box-shadow: 0 10px 30px rgb(0 0 0 / .5); }
+  .demo button { padding: 7px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; color: #03045E; }
+  .demo button.on { background: #03045E; color: #fff; }
+  .demo span { align-self: center; padding: 0 6px; font-size: 11px; color: #555; }
+
+  @media (max-width: 1000px) {
+    .tabs { display: none; }
+    .cards { grid-template-columns: 1fr 1fr; }
+    .cards .card:nth-child(2) { grid-column: 1 / -1; order: -1; }
+  }
+  @media (max-width: 680px) {
+    main { padding: 0 14px 80px; }
+    .nav { margin: 10px 10px 0; }
+    .btn-new span, .lang { display: none; }
+    .hello { padding-top: 44px; }
+    .hello h1 { font-size: 30px; }
+    .field { display: none; }
+    .hint-r, .kbd-hint, .write .tab, .sep { display: none; }
+    .seg button { padding: 0 10px; }
+    .seg button .lb-long { display: none; }
+    .go { margin-left: auto; }
+    .cards { grid-template-columns: 1fr; margin-top: 56px; }
+    .reels { grid-template-columns: repeat(3, 1fr); }
+    .reels .reel:nth-child(4) { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .glow, .caret { animation: none !important; }
+    .field b { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="backdrop"></div>
+
+<header class="nav">
+  <div class="logo"><i class="ph-fill ph-play-circle"></i>SkyReel</div>
+  <nav class="tabs"><a class="on" href="#">Trang chủ</a><a href="#">Dự án</a><a href="#">Mẫu</a><a href="#">Tệp</a><a href="#">Công cụ</a></nav>
+  <div class="lang"><span class="on">VI</span><span>EN</span></div>
+  <button class="btn-new"><i class="ph-bold ph-plus"></i><span>Dự án mới</span></button>
+  <div class="avatar">K</div>
+</header>
+
+<main>
+  <section class="hello">
+    <p class="when" id="when">Chào buổi tối</p>
+    <h1 id="h1">Hôm nay mình dựng video gì?<br><span class="soft" id="h1s">Bay từ vệ tinh xuống tận dự án.</span></h1>
+  </section>
+
+  <section class="stage">
+    <div class="glow l"></div><div class="glow r"></div>
+    <div class="field l mono" id="fl"></div><div class="field r mono" id="fr"></div>
+
+    <div class="composer">
+      <div class="row">
+        <div class="seg" role="radiogroup" aria-label="Loại video" id="cats">
+          <button class="on" data-c="bds"><i class="ph ph-buildings"></i><span>Bất động sản</span></button>
+          <button data-c="review"><i class="ph ph-package"></i><span>Review <span class="lb-long">sản phẩm</span></span></button>
+          <button data-c="place"><i class="ph ph-storefront"></i><span>Địa điểm</span></button>
+        </div>
+        <span class="hint-r">Thêm loại video sắp có</span>
+      </div>
+
+      <div class="write">
+        <p class="phd"><span id="typing"></span><span class="caret"></span></p>
+        <p class="val">Căn 2 phòng ngủ 68 m² ở Vinhomes Grand Park, tầng 18 view sông, giá 3,2 tỷ, gần Vincom 400 m</p>
+        <span class="tab"><kbd>Tab</kbd> dùng câu này</span>
+      </div>
+
+      <div class="typed-only chips-in">
+        <span class="stat"><i class="ph-bold ph-check"></i><b>68 m²</b> diện tích</span>
+        <span class="stat"><i class="ph-bold ph-check"></i><b>3,2 tỷ</b> giá</span>
+        <span class="stat"><i class="ph-bold ph-check"></i><b>400 m</b> tới Vincom</span>
+        <span class="file"><i class="ph ph-image-square"></i>phoi-canh.jpg <button aria-label="Bỏ phoi-canh.jpg"><i class="ph-bold ph-x"></i></button></span>
+        <span class="file"><i class="ph ph-image-square"></i>phong-khach.jpg <button aria-label="Bỏ phong-khach.jpg"><i class="ph-bold ph-x"></i></button></span>
+      </div>
+
+      <div class="typed-only strip" aria-label="Dải kịch bản">
+        <div class="scene"><div class="th" style="background-image:url(../../web/public/mau/1-vu-tru.jpg)"><span class="mono">0:00</span></div><p>Hạ từ vệ tinh xuống quận 9</p></div>
+        <div class="scene"><div class="th" style="background-image:url(../../web/public/mau/6-vong-phut.jpg)"><span class="mono">0:04</span></div><p>Khoanh dự án, 400 m tới Vincom</p></div>
+        <div class="scene"><div class="th" style="background-image:url(../../web/public/mau/savila.jpg)"><span class="mono">0:09</span></div><p>Phối cảnh toà, tầng 18</p></div>
+        <div class="scene"><div class="th" style="background-image:url(../../web/public/mau/3-ngay-dem.jpg)"><span class="mono">0:15</span></div><p>Phòng khách view sông</p></div>
+        <div class="scene"><div class="th" style="background-image:url(../../web/public/mau/skill-bds.jpg)"><span class="mono">0:22</span></div><p>Chốt giá 3,2 tỷ</p></div>
+        <div class="scene add"><div class="th"><i class="ph ph-plus"></i></div><p>Thêm cảnh</p></div>
+      </div>
+
+      <div class="typed-only place"><i class="ph-fill ph-map-pin"></i>Vinhomes Grand Park, TP Thủ Đức<span class="ok"><i class="ph-bold ph-check"></i> Đã ghim trên bản đồ</span></div>
+
+      <div class="bar">
+        <div class="aspect" role="radiogroup" aria-label="Định dạng video">
+          <button class="on"><span class="shape" style="width:8px;height:14px"></span><span class="mono">9:16</span></button>
+          <button><span class="shape" style="width:11px;height:14px"></span><span class="mono">4:5</span></button>
+          <button><span class="shape" style="width:13px;height:13px"></span><span class="mono">1:1</span></button>
+          <button><span class="shape" style="width:14px;height:8px"></span><span class="mono">16:9</span></button>
+        </div>
+        <span class="sep"></span>
+        <div class="dd" id="dd">
+          <button class="pill" id="ddBtn" aria-haspopup="listbox"><i class="ph-fill ph-sparkle ic-c"></i><span id="ddLbl">Kiểu: tự chọn</span><i class="ph ph-caret-down"></i></button>
+          <div class="menu" role="listbox">
+            <button class="on" data-v="Kiểu: tự chọn"><i class="ph-fill ph-sparkle" style="color:var(--cyan)"></i><span>Tự chọn<small>Chọn theo mô tả của bạn</small></span></button>
+            <button data-v="Bản đồ 3D"><i class="ph ph-globe-hemisphere-east"></i><span>Bản đồ 3D<small>Bay vệ tinh, toà nhà dựng lên</small></span></button>
+            <button data-v="Hiệu ứng vệ tinh"><i class="ph ph-planet"></i><span>Hiệu ứng vệ tinh<small>Mở đầu 6 giây từ trên cao</small></span></button>
+            <button data-v="Giải thích isometric"><i class="ph ph-cube"></i><span>Giải thích isometric<small>Cho video kiến thức, quy trình</small></span></button>
+          </div>
+        </div>
+        <button class="pill"><i class="ph ph-paperclip"></i>Ảnh<span class="mono" style="display:none" id="nfile"> (2)</span></button>
+        <span class="kbd-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span>
+        <button class="go" id="go" disabled>Bắt đầu<span class="ar"><i class="ph-bold ph-arrow-up-right"></i></span></button>
+      </div>
+    </div>
+
+    <p class="plan">Gói Miễn phí: video 30 giây, xuất 720p. <a href="#">Xem gói</a></p>
+
+    <div class="suggest" id="suggest"></div>
+  </section>
+
+  <section class="cards">
+    <article class="card">
+      <h2><i class="ph ph-clock-counter-clockwise"></i>Dự án gần đây<a href="#">Tất cả <i class="ph ph-caret-right"></i></a></h2>
+      <div class="recent">
+        <a href="#"><img src="../../web/public/mau/savila.jpg" alt=""><div><p class="n">Savila Sala</p><p class="m">Bản đồ 3D, 1 phút 4 giây</p></div><span class="st ok">Đã xuất</span></a>
+        <a href="#"><img src="../../web/public/mau/ban-chai.jpg" alt=""><div><p class="n">Bàn chải điện</p><p class="m">Review sản phẩm, 30 giây</p></div><span class="st">Nháp</span></a>
+        <a href="#"><img src="../../web/public/mau/2-tung-nam.jpg" alt=""><div><p class="n">Sông Hàn qua từng năm</p><p class="m">Hiệu ứng vệ tinh, 6 giây</p></div><span class="st">Nháp</span></a>
+      </div>
+    </article>
+
+    <article class="card">
+      <h2><i class="ph ph-film-slate"></i>Mẫu video<a href="#">Xem 12 mẫu <i class="ph ph-caret-right"></i></a></h2>
+      <div class="reels">
+        <a class="reel" href="#" style="background-image:url(../../web/public/mau/savila.jpg)"><p>Savila trên bản đồ 3D</p></a>
+        <a class="reel" href="#" style="background-image:url(../../web/public/mau/ban-chai.jpg)"><p>Quảng cáo bàn chải điện</p></a>
+        <a class="reel" href="#" style="background-image:url(../../web/public/mau/8-moc-len.jpg)"><p>Đất trống mọc thành phố</p></a>
+        <a class="reel" href="#" style="background-image:url(../../web/public/mau/vay-mua-nha.jpg)"><p>Lãi vay mua nhà</p></a>
+      </div>
+    </article>
+
+    <article class="card">
+      <h2><i class="ph ph-wrench"></i>Công cụ</h2>
+      <div class="tools">
+        <a class="tool" href="#"><span class="ic"><i class="ph ph-magic-wand"></i></span><div><p class="n">Làm nét ảnh</p><p class="m">Ảnh mờ thành ảnh rõ</p></div><span class="cr">credit</span></a>
+        <a class="tool" href="#"><span class="ic"><i class="ph ph-folder-simple"></i></span><div><p class="n">Tệp của bạn</p><p class="m">Ảnh, logo, nhạc đã tải</p></div></a>
+      </div>
+    </article>
+  </section>
+</main>
+
+<div class="demo" aria-hidden="true">
+  <span>Xem trạng thái:</span>
+  <button class="on" data-s="empty">Trống</button>
+  <button data-s="typed">Đã gõ</button>
+</div>
+
+<script>
+  // Lời chào theo giờ
+  const h = new Date().getHours()
+  document.getElementById('when').textContent = h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'
+
+  // Theo loại video: dòng phụ, câu mẫu đang gõ, gợi ý
+  const CAT = {
+    bds: { sub: 'Bay từ vệ tinh xuống tận dự án.', ex: ['Căn 2 phòng ngủ 68 m² ở Vinhomes Grand Park, giá 3,2 tỷ', 'Đất nền 100 m² ở Long Thành, cách sân bay 6 km'],
+      sug: ['Hạ từ vệ tinh xuống khu đất', 'Khoanh bán kính 5, 10, 15 phút', 'Toà nhà dựng lên, lên đèn đêm', 'Chốt bằng giá và ngày bàn giao'] },
+    review: { sub: 'Cận cảnh từng điểm, chốt đơn bằng video.', ex: ['Bàn chải điện 33.000 nhịp mỗi phút, pin 30 ngày', 'Bình giữ nhiệt 500 ml giữ lạnh 24 giờ'],
+      sug: ['Mở bằng một câu hỏi', 'Mỗi tính năng một con số', 'Giọng nữ ngọt, nhịp nhanh', 'Kết bằng câu hỏi chọn màu'] },
+    place: { sub: 'Bay tới tận cửa rồi bước vào không gian thật.', ex: ['Quán cà phê sân vườn ở Đà Lạt, mở 7 giờ đến 22 giờ', 'Homestay view biển ở Quy Nhơn, 650 nghìn một đêm'],
+      sug: ['Bay tới quán trên bản đồ', 'Hạ cánh vào ảnh thật', 'Gắn giá và giờ mở cửa', 'Đường đi từ trung tâm'] },
+  }
+  let cat = 'bds', exI = 0, chI = 0, typingTimer
+  function typeLoop() {
+    const s = CAT[cat].ex[exI], el = document.getElementById('typing')
+    chI++; el.textContent = s.slice(0, chI)
+    if (chI < s.length) typingTimer = setTimeout(typeLoop, 38)
+    else typingTimer = setTimeout(() => { chI = 0; exI = (exI + 1) % CAT[cat].ex.length; typeLoop() }, 2200)
+  }
+  function setCat(c) {
+    cat = c; exI = 0; chI = 0; clearTimeout(typingTimer)
+    document.querySelectorAll('#cats button').forEach(b => b.classList.toggle('on', b.dataset.c === c))
+    document.getElementById('h1s').textContent = CAT[c].sub
+    document.getElementById('suggest').innerHTML = CAT[c].sug.map(t => `<button>${t}</button>`).join('')
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) document.getElementById('typing').textContent = CAT[c].ex[0]
+    else typeLoop()
+  }
+  document.querySelectorAll('#cats button').forEach(b => b.onclick = () => setCat(b.dataset.c))
+  document.querySelectorAll('.aspect button').forEach(b => b.onclick = () => document.querySelectorAll('.aspect button').forEach(x => x.classList.toggle('on', x === b)))
+  setCat('bds')
+
+  // Dropdown tự làm
+  const dd = document.getElementById('dd')
+  document.getElementById('ddBtn').onclick = (e) => { e.stopPropagation(); dd.classList.toggle('open') }
+  dd.querySelectorAll('.menu button').forEach(b => b.onclick = () => {
+    dd.querySelectorAll('.menu button').forEach(x => x.classList.toggle('on', x === b))
+    document.getElementById('ddLbl').textContent = b.dataset.v; dd.classList.remove('open')
+  })
+  document.addEventListener('click', () => dd.classList.remove('open'))
+
+  // Ma trận tọa độ quanh khung soạn (thay cho ký tự ngẫu nhiên của mẫu)
+  const G = ['·', '·', '·', '+', '°', 'N', 'E', '1', '0', '6', '7', '.', '∘']
+  function fill(el) {
+    let out = ''
+    for (let r = 0; r < 18; r++) { for (let c = 0; c < 30; c++) out += Math.random() < .42 ? `<b>${G[Math.random() * G.length | 0]}</b>` : ' '; out += '\n' }
+    el.innerHTML = out
+  }
+  const fl = document.getElementById('fl'), fr = document.getElementById('fr')
+  fill(fl); fill(fr)
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(() => {
+    for (const el of [fl, fr]) { const bs = el.querySelectorAll('b'); for (let i = 0; i < 14; i++) { const b = bs[Math.random() * bs.length | 0]; b.style.opacity = Math.random() < .5 ? .15 : 1 } }
+  }, 260)
+
+  // Nút điều khiển bản xem trước
+  document.querySelectorAll('.demo button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.demo button').forEach(x => x.classList.toggle('on', x === b))
+    const typed = b.dataset.s === 'typed'
+    document.body.classList.toggle('typed', typed)
+    document.getElementById('go').disabled = !typed
+    document.getElementById('nfile').style.display = typed ? 'inline' : 'none'
+  })
+</script>
+</body>
+</html>

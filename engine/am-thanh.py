@@ -6,6 +6,7 @@ Cần:  pip install vieneu "tokenizers<1" soundfile numpy; ffmpeg.
 loi-doc.json:
   engine   "vieneu" (VieNeu-TTS v3 Turbo, Apache 2.0, chạy trên máy) hoặc "edge" (pip install edge-tts, giọng như ai-office)
   voice    vieneu: "Adam bựa", "Hải Đăng", "Ngọc Huyền"...; edge: "vi-VN-NamMinhNeural", "vi-VN-HoaiMyNeural"
+  tail     số giây trống sau câu cuối (mặc định 1.6)
   tempo    tốc độ, 1.04 là nhanh hơn 4%, không đổi cao độ
 Mỗi đoạn được đọc liền một hơi, không ghép từng câu, nên không bị ngắt quãng. Mốc từng câu dò theo chỗ nghỉ trong tiếng.
 Có cài faster-whisper thì mỗi đoạn đọc thử `takes` lần, máy nghe lại và giữ bản rõ chữ nhất.
@@ -202,7 +203,7 @@ def main():
         track.append((pos, y)); sections.append({"id": sec["id"], "start": round(pos, 2), "end": lines[-1]["to"], "lines": lines})
         pos += len(y) / SR + cfg.get("sectionGap", 0.3)
     if len(sys.argv) > 2: return
-    end = round(sections[-1]["end"] + TAIL, 2)
+    end = round(sections[-1]["end"] + cfg.get("tail", TAIL), 2)
     n = int(end * SR); voice = np.zeros(n, "float32")
     for t, y in track: a = int(t * SR); voice[a:a + len(y)] += y[:n - a]
     voice = np.tanh(voice * 1.5) / 1.5
@@ -221,4 +222,5 @@ def main():
     print("end", end)
 
 
-main()
+if __name__ == "__main__":
+    main()

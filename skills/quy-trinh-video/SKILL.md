@@ -13,6 +13,7 @@ Mỗi vòng chỉ đổi đúng thứ anh nhận xét. Thứ anh đã khen thì 
 
 ## Trước khi bắt đầu
 
+- **Xem mẫu đã làm.** Đọc `skills/quy-trinh-video/MAU-DA-LAM.md`: loại video đó đã có mẫu chưa, mẫu nào anh đã duyệt (làm chuẩn), mẫu nào đã bỏ (không lặp lại), và các quy luật chung về lời, giọng, độ dài. Làm xong mẫu mới thì thêm vào file đó.
 - **Kiểm việc dở.** Xem `docs/NHAT-KY.md` và thư mục `engine/samples/`. Project "skyreel" trên claude.ai có thể đang làm cùng mẫu đó. Nếu thấy mẫu đã có người làm thì báo anh trước khi làm lại.
 - **Video BĐS cần dữ liệu thật.** Trước khi dựng, xin anh: tên dự án, vị trí hoặc toạ độ, ảnh, số liệu, quyền dùng ảnh. Không tự chọn hay bịa dự án.
 - **Nhận xét mơ hồ** (ví dụ "đoạn giữa dài"): nêu đoạn mình đoán kèm mốc giây, rồi hỏi một câu trước khi sửa. Anh đã nói rõ thì sửa luôn.
@@ -112,6 +113,7 @@ Khi chưa chắc có nên đổi giọng không, gửi 4–5 file giọng mẫu 
 3. Đã đổi gì so với bản trước.
 4. Những gì chưa kiểm: chưa nghe bằng tai, chưa chạy trên Windows, giấy phép giọng, chưa commit.
 5. Một câu hỏi để anh duyệt.
+6. Ghi `prompt.txt` cạnh file video trong `engine/samples/...`: một đoạn dán vào là làm lại được video cùng kiểu, chỗ cần đổi đặt trong `[...]`. Web dùng file này cho nút sao chép prompt.
 
 ## Còn mở (cần anh quyết)
 

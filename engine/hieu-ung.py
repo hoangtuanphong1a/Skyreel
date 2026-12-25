@@ -1,7 +1,7 @@
 """Thêm tiếng động (gió lướt khi máy quay bay, tiếng bật khi chữ hiện) vào tieng.wav, theo mục "sfx" trong spec.json.
 
 Chạy sau am-thanh.py: python hieu-ung.py <thư mục mẫu>. Âm thanh tự tổng hợp, không dùng file của ai.
-sfx: [{"t": "len-0.9", "kind": "gio"|"bat"|"tram", "dur": 1.4, "vol": 0.3}]
+sfx: [{"t": "len-0.9", "kind": "gio"|"bat"|"tram"|"rung"|"nuoc"|"bot"|"chuong", "dur": 1.4, "vol": 0.3}]
 """
 import json, re, sys
 from pathlib import Path
@@ -26,11 +26,24 @@ def make(kind, dur):
         return out / np.abs(out).max() * np.sin(np.pi * x) ** .7
     if kind == "bat":
         return np.sin(2 * np.pi * (520 * t + 260 * t * t)) * np.exp(-t * 26) * np.minimum(1, t * 900)
+    edge = np.clip(np.minimum(t, dur - t) / min(.25, dur / 3), 0, 1)
+    if kind == "rung":  # máy bàn chải sóng âm rung đều
+        return sum(np.sin(2 * np.pi * 265 * k * t + k) / k ** 1.3 for k in (1, 2, 3, 4)) * .4 * (1 + .12 * np.sin(2 * np.pi * 21 * t)) * edge
+    if kind == "nuoc":  # vòi nước
+        f = np.fft.rfft(rng.standard_normal(n)); fr = np.maximum(np.fft.rfftfreq(n, 1 / SR), 1); o = np.fft.irfft(f * np.exp(-((np.log(fr / 1500)) / 1.0) ** 2), n)
+        g = np.interp(t, np.arange(0, dur + .05, .05), .75 + .25 * rng.random(len(np.arange(0, dur + .05, .05)))); return o / np.abs(o).max() * g * edge
+    if kind == "bot":  # bọt lách tách
+        o = np.zeros(n)
+        for _ in range(int(dur * 16)):
+            i = int(rng.random() * max(1, n - SR // 12)); q = np.arange(SR // 14) / SR; f0 = rng.uniform(700, 1900); o[i:i + len(q)] += (np.sin(2 * np.pi * (f0 * q + f0 * 5 * q * q)) * np.exp(-q * 85) * rng.uniform(.3, 1))[:n - i]
+        return o / np.abs(o).max() * edge
+    if kind == "chuong":  # tiếng ting trong, ấm
+        return sum(np.sin(2 * np.pi * f * t) * np.exp(-t * d) * a for f, d, a in ((1318.5, 5, .5), (1975.5, 6, .3), (2637, 9, .15))) * np.minimum(1, t * 600)
     return np.sin(2 * np.pi * (46 * t + 5 * (1 - np.exp(-t * 9)))) * np.exp(-t * 3.2) * np.minimum(1, t * 200)
 
 
 for e in spec.get("sfx", []):
-    w = make(e["kind"], e.get("dur", {"gio": 1.4, "bat": .25, "tram": 1.2}[e["kind"]])).astype("float32") * e.get("vol", .2); i = max(0, int(sec(e["t"]) * SR)); m = min(len(w), len(y) - i)
+    w = make(e["kind"], e.get("dur", {"gio": 1.4, "bat": .25, "tram": 1.2, "rung": 2, "nuoc": 2, "bot": 1, "chuong": 1.2}[e["kind"]])).astype("float32") * e.get("vol", .2); i = max(0, int(sec(e["t"]) * SR)); m = min(len(w), len(y) - i)
     if m > 0: y[i:i + m] += w[:m, None]
 pk = np.abs(y).max()
 if pk > .89: y = np.tanh(y / .89 * .95) * .89

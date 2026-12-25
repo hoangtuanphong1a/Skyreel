@@ -1,0 +1,61 @@
+<!doctype html>
+<!--
+Kiểu "san-pham": khung hình dựng sẵn bằng Blender (engine/blender/ban-chai.py) + chữ, đồng hồ, chuyển cảnh, phụ đề.
+spec: frames {pattern: "khung-du/f%04d.jpg"}, fps, sections (am-thanh.py ghi), note, titles [{from,to,kind,...}], cuts {đoạn: kiểu chuyển vào}
+kind: tua {nho,to,but} | dem {to số cuối, nho, dur} | chip {items, at} | gio {dur} | ngay {to} | mau {items}
+cuts: phong (phóng nhoè) | quat (quạt ngang) | roi (rơi dọc) | bot (bong bóng mở ra) | tan (mờ dần)
+-->
+<html><head><meta charset="utf-8"><style>
+@font-face{font-family:B;font-weight:600;src:url(fonts/be-vietnam-pro-latin-600-normal.woff2);unicode-range:U+0000-00FF,U+2013-2026}
+@font-face{font-family:B;font-weight:600;src:url(fonts/be-vietnam-pro-vietnamese-600-normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0309,U+0323,U+1EA0-1EF9}
+@font-face{font-family:B;font-weight:800;src:url(fonts/be-vietnam-pro-latin-800-normal.woff2);unicode-range:U+0000-00FF,U+2013-2026}
+@font-face{font-family:B;font-weight:800;src:url(fonts/be-vietnam-pro-vietnamese-800-normal.woff2);unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0309,U+0323,U+1EA0-1EF9}
+*{margin:0;box-sizing:border-box}body{width:1080px;height:1920px;overflow:hidden;background:#dfe5e3;font-family:B,sans-serif;position:relative;color:#143a6e}
+.f{position:absolute;inset:0;width:1080px;height:1920px}#v{position:absolute;inset:0;background:linear-gradient(180deg,rgba(247,250,252,.55) 0,rgba(247,250,252,.3) 340px,transparent 560px,transparent 1400px,rgba(16,36,64,.22) 1920px)}
+.t{position:absolute;left:60px;right:60px;top:128px;text-align:center}
+.nho{font-weight:600;font-size:50px;line-height:58px}.to{font-weight:800;font-size:110px;line-height:120px;letter-spacing:-3px;color:#0f57b8;white-space:nowrap}.to span{display:inline-block}
+.but{display:inline-block;font-weight:600;font-size:40px;line-height:56px;margin-top:10px;padding:8px 30px;border-radius:40px;background:rgba(255,255,255,.78)}
+.chips{position:absolute;left:64px;top:210px;width:560px}.chip{display:flex;align-items:center;gap:22px;font-weight:800;font-size:54px;line-height:74px;margin-bottom:22px;padding:12px 34px 12px 24px;border-radius:50px;background:rgba(255,255,255,.72);width:max-content}.chip i{width:34px;height:34px;border-radius:50%}
+#s{position:absolute;left:70px;right:70px;top:1560px;text-align:center;font-weight:800;font-size:48px;line-height:64px;color:#fff;text-wrap:balance;text-shadow:0 2px 10px rgba(10,28,56,.85),0 0 26px rgba(10,28,56,.6)}
+#n{position:absolute;left:0;right:0;top:1846px;text-align:center;font-weight:600;font-size:21px;color:rgba(255,255,255,.88);text-shadow:0 1px 6px rgba(10,28,56,.8)}
+.mau{position:absolute;left:0;right:0;top:1322px;display:flex;justify-content:center;gap:34px;margin-top:22px;font-weight:600;font-size:38px}.mau div{display:flex;align-items:center;gap:14px;background:rgba(255,255,255,.78);padding:8px 26px 8px 14px;border-radius:40px}.mau i{width:42px;height:42px;border-radius:50%;border:2px solid rgba(20,58,110,.25)}
+</style></head><body><img class="f" id="a"><img class="f" id="b"><div id="v"></div><div id="T"></div><div id="s"></div><div id="n"></div>
+<script>
+window.READY = false
+const P = window.SPEC, $ = (i) => document.getElementById(i), cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), out = (x) => 1 - (1 - cl(x)) ** 3, ez = (x) => { x = cl(x); return x * x * (3 - 2 * x) }, back = (x) => { x = cl(x); return 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2 }
+const at = (m) => { if (typeof m === 'number') return m; const k = m.match(/^([a-z]+)(?:\.(\d+))?([+-][\d.]+)?$/), s = P.sections.find((x) => x.id === k[1]); return (k[2] ? s.lines[k[2] - 1].from : s.start) + +(k[3] || 0) }
+window.END = P.end; const N = Math.ceil(P.end * P.fps), src = (t) => P.frames.pattern.replace('%04d', String(Math.round(cl(Math.floor(t * P.fps + 1e-6), 0, N - 1))).padStart(4, '0'))
+$('n').textContent = P.note || ''
+const CUT = P.sections.slice(1).map((s) => ({ t: s.start - .12, kind: (P.cuts || {})[s.id] || 'phong' }))
+const mk = (h) => { const d = document.createElement('div'); d.innerHTML = h; $('T').append(d.firstElementChild); return $('T').lastElementChild }
+const TT = P.titles.map((q) => {
+  const o = { ...q, from: at(q.from), to: at(q.to) }
+  if (q.kind === 'chip') { o.d = mk(`<div class="chips">${q.items.map((x) => `<div class="chip"><i style="background:${x[1]}"></i>${x[0]}</div>`).join('')}</div>`); o.at = q.at.map(at) }
+  else o.d = mk(`<div class="t">${q.nho ? `<div class="nho">${q.nho}</div>` : ''}<div class="to"><span>${q.big || ''}</span></div>${q.items ? `<div class="mau">${q.items.map((x) => `<div><i style="background:${x[1]}"></i>${x[0]}</div>`).join('')}</div>` : ''}${q.but ? `<div class="but">${q.but}</div>` : ''}</div>`)
+  return o })
+const subs = P.sections.flatMap((s) => s.lines.flatMap((l) => { const w = l.text.split(' '), o = []; let k0 = 0
+  const cut = (i, j) => { if (j - i > 1 && w.slice(i, j).join(' ').length > 44) { const m = i + Math.ceil((j - i) / 2); cut(i, m); cut(m, j) } else o.push([i, w.slice(i, j).join(' ')]) }
+  w.forEach((x, i) => { if (/[,.!?]$/.test(x) && x.length > 3 || i === w.length - 1) { cut(k0, i + 1); k0 = i + 1 } })
+  const T = (k) => l.at?.[k] ?? l.from + (l.to - l.from) * k / w.length; return o.map(([k, x], i) => ({ from: T(k), to: o[i + 1] ? T(o[i + 1][0]) : l.to + .15, text: x.replace(/[,.]$/, '') })) }))
+window.seek = (t) => {
+  const a = $('a'), b = $('b'); let fa = 'none', ta = '', oa = 1, sb = null, cb = '', ob = 1
+  for (const c of CUT) { const d = t - c.t; if (d < -.17 || d > .5) continue
+    const pre = d < 0 ? ez(1 + d / .17) : 0, post = d >= 0 ? 1 - out(d / .42) : 0, k = pre + post
+    if (c.kind === 'phong') { ta = `scale(${d < 0 ? 1 + .35 * pre : 1 + .22 * post})`; fa = `blur(${16 * k}px) brightness(${1 + .25 * k})` }
+    else if (c.kind === 'quat') { ta = `translateX(${d < 0 ? -46 * pre : 46 * post}%) scale(${1 + .9 * k})`; fa = `url(#mx${Math.round(k * 8)})` }
+    else if (c.kind === 'roi') { ta = `translateY(${d < 0 ? 40 * pre : -40 * post}%) scale(${1 + .8 * k})`; fa = `url(#my${Math.round(k * 8)})` }
+    else if (d >= 0) { sb = src(c.t - 1.01 / P.fps); if (c.kind === 'tan') ob = 1 - ez(d / .45); else { const R = out(d / .5) * 1250, m = [[540, 960, 1], [250, 420, .5], [860, 520, .42], [230, 1450, .46], [840, 1430, .55]].map(([x, y, s]) => `radial-gradient(circle at ${x}px ${y}px,transparent ${R * s}px,#000 ${R * s + 3}px)`); cb = m.join(',') } } }
+  a.src = src(t); a.style.transform = ta; a.style.filter = fa; b.style.display = sb ? '' : 'none'; if (sb) { b.src = sb; b.style.opacity = ob; b.style.webkitMaskImage = b.style.maskImage = cb || 'none'; b.style.maskComposite = 'intersect' }
+  for (const q of TT) { const o = Math.min(cl((t - q.from) / .2), cl((q.to - t) / .2)); q.d.style.display = o > 0 ? '' : 'none'; if (!o) continue; q.d.style.opacity = o; const u = t - q.from
+    if (q.kind === 'chip') { [...q.d.children].forEach((c, i) => { const p = (t - q.at[i]) / .35, on = p > 0; c.style.opacity = on ? 1 : .42; c.style.transform = `scale(${on ? .92 + .08 * back(p) : .92})`; c.style.transformOrigin = '0 50%' }); continue }
+    const s = q.d.querySelector('.to span'); s.style.transform = `scale(${.78 + .22 * back(u / .4)})`; q.d.style.transform = `translateY(${(1 - out(u / .35)) * 26}px)`
+    if (q.kind === 'dem') s.textContent = Math.round(q.num * out(u / q.dur)).toLocaleString('vi-VN')
+    if (q.kind === 'gio') { const g = Math.min(120, 120 * cl((u - .35) / q.dur)); s.textContent = `${Math.floor(g / 60)}:${String(Math.floor(g % 60)).padStart(2, '0')}` }
+    if (q.kind === 'ngay') s.textContent = `${Math.max(1, Math.round(q.num * ez(u / q.dur)))} ngày`
+    const w = s.offsetWidth; s.parentNode.style.fontSize = w > 950 ? 110 * 950 / w + 'px' : '' }
+  const x = subs.find((q) => t >= q.from - .04 && t < q.to); $('s').textContent = x ? x.text : ''
+  return Promise.all([a, b].map((m) => m.src && m.style.display !== 'none' ? m.decode().catch(() => {}) : 0)).then(() => {})
+}
+{ let h = ''; for (let i = 0; i <= 8; i++) h += `<filter id="mx${i}" x="0" width="1"><feGaussianBlur stdDeviation="${i * 9} 0"/></filter><filter id="my${i}" x="0" width="1"><feGaussianBlur stdDeviation="0 ${i * 9}"/></filter>`; const g = document.createElement('div'); g.innerHTML = `<svg width="0" height="0" style="position:absolute">${h}</svg>`; document.body.append(g) }
+document.fonts.ready.then(() => { seek(0); window.READY = true })
+</script></body></html>

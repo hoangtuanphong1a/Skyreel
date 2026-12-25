@@ -88,13 +88,15 @@ def main():
     wat = unary_union([T(f["g"]).buffer(0) for f in O["water"] if "Polygon" in f["g"].geom_type])
     D["water"] = [[r1(p.exterior.coords)] + [r1(i.coords) for i in p.interiors] for p in polys(wat.intersection(box(*b)).simplify(1.5)) if p.area > 300]
 
+    dy = cfg.get("nhaDay")  # {"at": [x, n], "r": mét, "min": m2}: vùng lấy dày cả nhà nhỏ và đường nhỏ, dùng khi máy quay ở cao
+    day = lambda g, a=1e9: bool(dy) and a >= dy["min"] and g.distance(Point(*dy["at"])) < dy["r"]
     D["b"] = []  # nhà: gần thì lấy hết, xa chỉ lấy nhà lớn hoặc cao
     for f in O["building"]:
         g = T(f["g"]); R = math.hypot(*g.bounds[:2]); h = f.get("height") or (f.get("num_floors") or 0) * 3.4
         if R > 6000: continue
         for q in polys(g):
             a = q.area
-            if a < 25 or (R > 1700 and not (h > 45 or (a > 260 and R < 4600))): continue
+            if a < 25 or (not day(q, a) and R > 1700 and not (h > 45 or (a > 260 and R < 4600))): continue
             c = r1(q.simplify(.5 if R < 1500 else 2).exterior.coords)[:-1]
             if len(c) >= 3: D["b"].append([round(h or min(28, 5 + random.random() * 5 + a ** .5 * .22), 1), f["name"], c])  # không có chiều cao thì đoán theo diện tích
 
@@ -103,7 +105,7 @@ def main():
         k = f["class"]
         if f["subtype"] != "road": continue
         g = T(f["g"]); c = list(g.coords); near = g.distance(Point(0, 0)) < 1700
-        if near or k in ("motorway", "trunk", "primary", "secondary"): D["r"].append([k, f["name"], r1(g.simplify(.4 if near else 2).coords)])
+        if near or day(g) and k in ("tertiary", "residential", "unclassified") or k in ("motorway", "trunk", "primary", "secondary"): D["r"].append([k, f["name"], r1(g.simplify(.4 if near else 2).coords)])
         if k in WIDTH and k != "service":
             for p, q in zip(c, c[1:]): p, q = (tuple(round(v, 1) for v in z) for z in (p, q)); G.add_edge(p, q, w=math.dist(p, q))
     G = G.subgraph(max(nx.connected_components(G), key=len)); node = lambda p: min(G, key=lambda n: math.dist(n, p))
@@ -113,8 +115,9 @@ def main():
     D["lu"] = [[f["class"], f["name"], r1(q.exterior.coords)] for f in O["land_use"] for q in polys(T(f["g"])) if q.distance(Point(0, 0)) < 1700]
 
     # cây: dọc đường, và rải ở chỗ ảnh vệ tinh có màu xanh
-    s = cfg["khuDat"]; ob = [Polygon(c).buffer(2) for _, _, c in D["b"] if math.hypot(*c[0]) < 1500]
-    ob += [LineString(c).buffer(WIDTH[k] / 2 + 1.6) for k, _, c in D["r"] if k in WIDTH and math.hypot(*c[0]) < 2500 and len(c) > 1] + [Polygon(p[0], p[1:]).buffer(2) for p in D["water"]]
+    cx, cn = cfg.get("cayTam", [0, 0])  # tâm vùng trồng cây
+    s = cfg["khuDat"]; ob = [Polygon(c).buffer(2) for _, _, c in D["b"] if math.hypot(c[0][0] - cx, c[0][1] - cn) < 1900]
+    ob += [LineString(c).buffer(WIDTH[k] / 2 + 1.6) for k, _, c in D["r"] if k in WIDTH and math.hypot(c[0][0] - cx, c[0][1] - cn) < 2500 and len(c) > 1] + [Polygon(p[0], p[1:]).buffer(2) for p in D["water"]]
     ob.append(translate(rotate(box(-s["len"] / 2, -s["wid"] / 2, s["len"] / 2, s["wid"] / 2), s["angle"], origin=(0, 0)), *s["at"])); tree = shapely.STRtree(ob); D["trees"] = []
 
     def add(pts, lo, hi):
@@ -123,17 +126,18 @@ def main():
         D["trees"] += [[round(float(p[0]), 1), round(float(p[1]), 1), round(random.uniform(lo, hi), 2)] for i, p in enumerate(pts) if i not in hit]
     row = {}
     for k, _, c in D["r"]:
-        if k not in ("residential", "tertiary", "primary", "secondary", "unclassified") or math.hypot(*c[len(c) // 2]) > 1100 or len(c) < 2: continue
+        if k not in ("residential", "tertiary", "primary", "secondary", "unclassified") or math.hypot(c[len(c) // 2][0] - cx, c[len(c) // 2][1] - cn) > 1100 or len(c) < 2: continue
         for side in (-1, 1):
             o = LineString(c).offset_curve(side * (WIDTH[k] / 2 + 3))
             for q in getattr(o, "geoms", [o]):
                 x = random.uniform(0, 6)
                 while x < q.length: p = q.interpolate(x); row.setdefault((round(p.x / 5), round(p.y / 5)), (p.x, p.y)); x += random.uniform(8.5, 11)
     add(list(row.values()), .75, 1.1)
-    X = rng.uniform(-1300, 1300, (60000, 2)); c = sat[((b[3] - X[:, 1]) / (b[3] - b[1]) * H).astype(int), ((X[:, 0] - b[0]) / (b[2] - b[0]) * W).astype(int)].astype(int)
-    add(X[(c[:, 1] > c[:, 0] + 4) & (c.sum(1) < 200) & (rng.random(len(X)) < np.where(np.hypot(*X.T) < 700, .55, .33))], .6, 1.25)
+    X = rng.uniform(-1300, 1300, (60000, 2)) + [cx, cn]; c = sat[((b[3] - X[:, 1]) / (b[3] - b[1]) * H).astype(int), ((X[:, 0] - b[0]) / (b[2] - b[0]) * W).astype(int)].astype(int)
+    add(X[(c[:, 1] > c[:, 0] + 4) & (c.sum(1) < 200) & (rng.random(len(X)) < np.where(np.hypot(X[:, 0] - cx, X[:, 1] - cn) < 700, .55, .33))], .6, 1.25)
     (d / "du-lieu.js").write_text("window.CITY=" + json.dumps(D, ensure_ascii=False, separators=(",", ":")), "utf8")
     print("nhà", len(D["b"]), "đường", len(D["r"]), "cây", len(D["trees"]))
 
 
-main()
+if __name__ == "__main__":
+    main()

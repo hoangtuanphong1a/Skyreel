@@ -1,4 +1,4 @@
-import { ArrowRight, Buildings, CaretRight, Check, ImageSquare, Package, Paperclip, Sparkle, Storefront, X } from '@phosphor-icons/react'
+import { ArrowRight, Buildings, CaretRight, Check, ClockCounterClockwise, Folder, ImageSquare, MagicWand, Package, Paperclip, Sparkle, Storefront, Waveform, Wrench, X } from '@phosphor-icons/react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
@@ -13,13 +13,13 @@ import { LimitError, UploadError, type Aspect, type Project, type VideoCategory 
 import { useUser } from '../app/session'
 import { AddressSearch, DEMO_PLACE } from '../components/AddressSearch'
 import { LimitNotice } from '../components/CreateProjectDialog'
-import { ProjectCard } from '../components/ProjectCard'
+import { useCover } from '../components/ProjectCard'
+import { SampleOrbit } from '../components/SampleOrbit'
 import { StoryStrip } from '../components/StoryStrip'
 import { validateFile, ACCEPTED_TYPES } from '../api/assets'
 import { applyBrief, parseBrief } from '../lib/brief'
 import { ASPECTS, fitAspect } from '../lib/aspects'
-import { esriSnapshot } from '../lib/esri'
-import { cx } from '../lib/format'
+import { cx, formatDateVi } from '../lib/format'
 import { useTypewriter } from '../lib/useTypewriter'
 import { useT, type Key } from '../i18n'
 import { Button } from '../ui/Button'
@@ -114,7 +114,7 @@ export function HomePage() {
     area.current?.focus()
   }
 
-  useEffect(() => { purgeDemo().catch(() => {}).then(() => listProjects()).then((l) => setRecent(l.slice(0, 4))).catch(() => setRecent([])) }, [])
+  useEffect(() => { purgeDemo().catch(() => {}).then(() => listProjects()).then((l) => setRecent(l.slice(0, 3))).catch(() => setRecent([])) }, [])
   useEffect(() => { if (params.get('moi')) area.current?.focus() }, [params])
 
   const addFiles = (list: FileList | null) => {
@@ -157,26 +157,29 @@ export function HomePage() {
     }
   }
 
-  const tryCategory = (c: VideoCategory) => {
-    const ex = CATEGORIES.find((x) => x.id === c)!.examples[lang][0]
-    pickCategory(c)
-    setText(ex)
+  // từ màn xem mẫu: về khung soạn để làm video theo kiểu đó
+  const backToComposer = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
-    setTimeout(() => area.current?.focus(), 350)
+    setTimeout(() => area.current?.focus({ preventScroll: true }), 350)
   }
 
   return (
     <MotionConfig reducedMotion="user">
-    <div className="px-4 pb-24 md:px-6">
-      <section className="relative isolate -mx-4 px-4 pb-6 pt-14 md:-mx-6 md:px-6 md:pt-20">
+    <div className="relative isolate overflow-x-clip px-4 pb-24 md:px-6">
+      <div aria-hidden className="home-wash pointer-events-none absolute inset-x-0 -top-24 -z-10 h-[1400px]" />
+      <section className="relative mx-auto max-w-[1132px] pb-6 pt-10 md:pt-16">
+        <Seal text={t('home.seal')} />
+        <FloatCard side="l" icon={<Waveform size={18} />} title={t('home.float1.t')} text={t('home.float1.p')} />
+        <FloatCard side="r" thumbs title={t('home.float2.t')} text={t('home.float2.p')} />
 
-        <div className="relative min-h-[150px] md:min-h-[170px]">
+        <div className="relative min-h-[190px] md:min-h-[250px]">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={category} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}>
-              <h1 className="text-center text-[34px] font-bold leading-[1.1] tracking-tight [text-shadow:0_2px_24px_rgb(7_11_20/0.7)] md:text-[52px]">
-                {t(`hero.${category}.t1` as Key)} <span className="text-sky">{t(`hero.${category}.t2` as Key)}</span>
+              <h1 className="text-center font-display text-[42px] font-medium leading-[1.08] tracking-[-0.02em] text-fg md:text-[84px]">
+                <span className="block">{t(`hero.${category}.t1` as Key)}</span>{' '}
+                <span className="block pb-2 italic text-sky">{t(`hero.${category}.t2` as Key)}.</span>
               </h1>
-              <p className="mx-auto mt-4 max-w-[46ch] text-center text-[15px] leading-relaxed text-fg/90 [text-shadow:0_1px_14px_rgb(7_11_20/0.9)]">{t(`hero.${category}.sub` as Key)}</p>
+              <p className="mx-auto mt-3 max-w-[52ch] text-center text-[15px] leading-relaxed text-fg-2 md:text-base">{t(`hero.${category}.sub` as Key)}</p>
             </motion.div>
           </AnimatePresence>
         </div>
@@ -186,7 +189,7 @@ export function HomePage() {
           onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) } }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false) }}
           onDrop={(e) => { e.preventDefault(); setDragging(false); addFiles(e.dataTransfer.files) }}
-          className={cx('composer relative mx-auto mt-10 max-w-[840px] rounded-xl', dragging && 'is-drag')}
+          className={cx('composer relative z-[3] mx-auto mt-8 max-w-[820px] rounded-xl', dragging && 'is-drag')}
         >
           {dragging && <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-bg/85 text-sm font-semibold text-sky">{t('home.drop')}</div>}
 
@@ -291,7 +294,7 @@ export function HomePage() {
           </div>
         </motion.div>
 
-        <div className="mx-auto mt-3 max-w-[840px] space-y-2">
+        <div className="mx-auto mt-3 max-w-[820px] space-y-2">
           {fileErr && <p className="text-xs text-danger">{fileErr}</p>}
           {limit && <LimitNotice message={limit} />}
           <p className="text-center text-xs text-fg-3">
@@ -300,28 +303,32 @@ export function HomePage() {
         </div>
       </section>
 
-      <Reveal className="mx-auto mt-20 max-w-6xl">
-        <h2 className="text-xl font-semibold tracking-tight">{t('home.showTitle')}</h2>
-        <p className="mt-1.5 max-w-[60ch] text-sm text-fg-2">{t('home.showSub')}</p>
-        <div className="mt-6 grid gap-3 md:h-[420px] md:grid-cols-[1.35fr_1fr] md:grid-rows-2">
-          <ShowTile className="md:row-span-2" image={esriSnapshot(DEMO_PLACE.center, 0.03, 900, 900)} icon={<Buildings size={18} />} title={t('cat.bds')}
-            text={t('home.tileBds')} cta={t('home.tryExample')} onClick={() => tryCategory('bds')} />
-          <ShowTile pattern icon={<Package size={18} />} title={t('cat.review')}
-            text={t('home.tileReview')} cta={t('home.tryExample')} onClick={() => tryCategory('review')} />
-          <ShowTile image={esriSnapshot([106.7008, 10.7765], 0.008, 700, 400)} icon={<Storefront size={18} />} title={t('cat.place')}
-            text={t('home.tilePlace')} cta={t('home.tryExample')} onClick={() => tryCategory('place')} />
-        </div>
-      </Reveal>
+      <section aria-label={t('nav.templates')} className="mx-auto mt-6 max-w-[1132px]">
+        <SampleOrbit onMake={backToComposer} />
+      </section>
 
-      <Reveal className="mx-auto mt-20 max-w-6xl">
-        <div className="flex items-end justify-between">
-          <h2 className="text-xl font-semibold tracking-tight">{t('home.recent')}</h2>
-          <Link to="/du-an" className="inline-flex items-center gap-1 text-sm text-fg-2 hover:text-fg">{t('home.allProjects')} <CaretRight size={13} /></Link>
+      <Reveal className="mx-auto mt-12 grid max-w-[1132px] gap-4 md:grid-cols-[1.5fr_1fr]">
+        <div className="raised rounded-xl p-5">
+          <div className="flex items-center gap-2">
+            <ClockCounterClockwise size={17} className="text-fg-3" />
+            <h2 className="text-[15px] font-semibold">{t('home.recent')}</h2>
+            <Link to="/du-an" className="ml-auto inline-flex items-center gap-1 text-[13px] text-fg-3 hover:text-fg">{t('home.allProjects')} <CaretRight size={12} /></Link>
+          </div>
+          <div className="mt-4 grid gap-2 sm:grid-cols-3">
+            {!recent ? Array.from({ length: 3 }, (_, i) => <div key={i} className="flex items-center gap-3 p-1.5"><Skeleton className="h-[52px] w-10 shrink-0" /><Skeleton className="h-4 w-24" /></div>)
+              : recent.length === 0 ? <p className="py-3 text-sm text-fg-3 sm:col-span-3">{t('home.noRecent')}</p>
+              : recent.map((p) => <RecentRow key={p.id} project={p} />)}
+          </div>
         </div>
-        <div className="-mx-4 mt-5 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
-          {!recent ? Array.from({ length: 4 }, (_, i) => <div key={i} className="w-[200px] shrink-0"><Skeleton className="aspect-[4/5] w-full" /><Skeleton className="mt-3 h-4 w-2/3" /></div>)
-            : recent.length === 0 ? <p className="py-6 text-sm text-fg-3">{t('home.noRecent')}</p>
-            : recent.map((p) => <div key={p.id} className="w-[200px] shrink-0 snap-start"><ProjectCard project={p} /></div>)}
+        <div className="raised rounded-xl p-5">
+          <div className="flex items-center gap-2">
+            <Wrench size={17} className="text-fg-3" />
+            <h2 className="text-[15px] font-semibold">{t('home.tools')}</h2>
+          </div>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            <ToolLink to="/cong-cu/lam-net" icon={<MagicWand size={18} />} title={t('home.tool.upscale')} text={t('home.tool.upscaleSub')} />
+            <ToolLink to="/tep" icon={<Folder size={18} />} title={t('home.tool.files')} text={t('home.tool.filesSub')} />
+          </div>
         </div>
       </Reveal>
 
@@ -338,20 +345,60 @@ function Reveal({ className, children }: { className?: string; children: ReactNo
   )
 }
 
-function ShowTile({ image, pattern, icon, title, text, cta, onClick, className }: { image?: string; pattern?: boolean; icon: ReactNode; title: string; text: string; cta: string; onClick: () => void; className?: string }) {
+function RecentRow({ project }: { project: Project }) {
+  const cover = useCover(project)
+  const { t } = useT()
   return (
-    <button type="button" onClick={onClick}
-      className={cx('raised group relative flex min-h-[200px] flex-col justify-end overflow-hidden rounded-xl p-5 text-left transition-transform active:scale-[0.99]', className)}>
-      {image && <img src={image} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-70 transition-[transform,opacity] duration-700 group-hover:scale-[1.04] group-hover:opacity-90" />}
-      {pattern && <><div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgb(0_180_216/0.25),transparent_55%)]" /><div className="contour-bg absolute inset-0" /></>}
-      <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/60 to-transparent" />
-      <div className="relative">
-        <span className="flex h-8 w-8 items-center justify-center rounded-ctl bg-surface-3/80 text-sky shadow-[inset_0_0_0_1px_var(--border-strong)] backdrop-blur">{icon}</span>
-        <h3 className="mt-3 text-lg font-semibold">{title}</h3>
-        <p className="mt-1 max-w-[42ch] text-sm leading-relaxed text-fg-2">{text}</p>
-        <span className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-sky">{cta} <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" /></span>
-      </div>
-    </button>
+    <Link to={`/du-an/${project.id}/sua`} className="group flex items-center gap-3 rounded-card p-1.5 transition-colors hover:bg-surface-2">
+      <img src={cover} alt="" loading="lazy" className="h-[52px] w-10 shrink-0 rounded-[8px] object-cover shadow-[inset_0_0_0_1px_var(--border)]" />
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium text-fg">{project.name}</span>
+        <span className="block truncate text-xs text-fg-3">{project.status === 'exported' ? t('common.exported') : t('common.draft')}, {formatDateVi(project.updatedAt)}</span>
+      </span>
+    </Link>
   )
 }
 
+function ToolLink({ to, icon, title, text }: { to: string; icon: ReactNode; title: string; text: string }) {
+  return (
+    <Link to={to} className="flex items-center gap-3 rounded-card bg-surface-2/60 p-3 shadow-[inset_0_0_0_1px_var(--border)] transition-colors hover:bg-surface-2">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-ctl bg-accent-soft text-sky">{icon}</span>
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium text-fg">{title}</span>
+        <span className="block truncate text-xs text-fg-3">{text}</span>
+      </span>
+    </Link>
+  )
+}
+
+/** Thẻ kính nghiêng hai bên tiêu đề, chỉ hiện khi màn đủ rộng để không đè khung soạn. */
+function FloatCard({ side, icon, thumbs, title, text }: { side: 'l' | 'r'; icon?: ReactNode; thumbs?: boolean; title: string; text: string }) {
+  const tilt = side === 'l' ? -4 : 4
+  return (
+    <motion.div aria-hidden
+      initial={{ opacity: 0, y: 18, rotate: tilt }} animate={{ opacity: 1, y: 0, rotate: tilt }} transition={{ duration: 0.8, delay: 0.25, ease: [0.16, 1, 0.3, 1] }}
+      className={cx('glass absolute z-[2] hidden w-[190px] rounded-card p-[18px] text-left min-[1360px]:block', side === 'l' ? '-left-[108px] top-[236px]' : '-right-[108px] top-[392px]')}>
+      {icon && <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-accent-soft text-cyan">{icon}</span>}
+      {thumbs && (
+        <span className="flex">
+          {['savila', '2-tung-nam', 'ban-chai'].map((id) => <img key={id} src={`/mau/${id}.jpg`} alt="" onError={(e) => { e.currentTarget.style.display = 'none' }} className="-mr-2 h-[30px] w-[30px] rounded-full bg-surface-2 object-cover ring-2 ring-surface" />)}
+        </span>
+      )}
+      <p className="mt-3.5 text-base font-semibold leading-snug tracking-tight text-fg">{title}</p>
+      <p className="mt-1.5 text-[12.5px] leading-normal text-fg-3">{text}</p>
+    </motion.div>
+  )
+}
+
+/** Con dấu chữ chạy vòng ở góc phải tiêu đề. */
+function Seal({ text }: { text: string }) {
+  return (
+    <div aria-hidden className="absolute right-0 top-2 hidden h-[104px] w-[104px] lg:block">
+      <svg viewBox="0 0 100 100" className="seal-spin h-full w-full">
+        <defs><path id="seal-path" d="M50,50 m-38,0 a38,38 0 1,1 76,0 a38,38 0 1,1 -76,0" /></defs>
+        <text className="fill-fg-2 text-[9.2px] font-medium tracking-[0.18em]"><textPath href="#seal-path">{text}</textPath></text>
+      </svg>
+      <Sparkle size={24} weight="fill" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-sky" />
+    </div>
+  )
+}

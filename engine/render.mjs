@@ -40,9 +40,9 @@ export function resolveAssets(spec, baseDir) {
   if (s.plan?.floor) s.plan.floor = url(s.plan.floor)
   for (const r of s.rooms || []) { if (r.img) r.img = url(r.img); if (r.depth) r.depth = url(r.depth) }
   for (const l of s.place?.stills?.levels || []) l.img = url(l.img)
-  if (s.map) for (const k of ['data', 'sat']) s.map[k] = url(s.map[k])
-  const f = s.place?.frames
-  if (f?.pattern) {
+  if (s.map) for (const k in s.map) if (typeof s.map[k] === 'string') s.map[k] = url(s.map[k])
+  for (const f of [s.place?.frames, s.frames]) {
+    if (!f?.pattern) continue
     // pattern dạng "frames/f%04d.png": giữ %04d, chỉ đổi phần thư mục
     const abs = isAbsolute(f.pattern) ? f.pattern : resolve(baseDir, f.pattern)
     f.pattern = pathToFileURL(abs).href.replace('%2504d', '%04d')
@@ -90,9 +90,8 @@ async function main() {
     const decode = () => page.evaluate(() => Promise.all([...document.images].map((im) => (im.complete ? im.decode().catch(() => {}) : new Promise((r) => { im.onload = im.onerror = r })))))
     for (let i = n0; i < n1; i++) {
       await page.evaluate((t) => window.seek(t), i / FPS)
-      await decode()
-      // tua lại sau khi ảnh giải mã: lần đầu ảnh chưa có kích thước thật nên place() chưa căn được
-      await page.evaluate((t) => window.seek(t), i / FPS)
+      // tua lại sau khi ảnh giải mã: lần đầu ảnh chưa có kích thước thật nên place() chưa căn được (trang không có <img> thì bỏ qua, nhanh gấp đôi)
+      if (await page.evaluate(() => document.images.length)) { await decode(); await page.evaluate((t) => window.seek(t), i / FPS) }
       await page.screenshot({ path: join(frames, `f${String(i - n0).padStart(4, '0')}.png`) })
       if ((i - n0) % 15 === 0 || i === n1 - 1) console.log(`progress ${i - n0 + 1} ${n}`)
     }
