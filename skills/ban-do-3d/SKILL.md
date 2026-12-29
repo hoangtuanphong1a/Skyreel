@@ -102,6 +102,7 @@ node engine/render.mjs --spec engine/samples/<tên>/<kiểu>/spec.json --out <fi
 - **Số phút là ước tính.** `duong-di.py` đi theo mạng đường thật nhưng tốc độ là con số đoán, không xét đường một chiều và kẹt xe. Luôn ghi dòng "Thời gian ước tính theo đường bộ, chưa tính kẹt xe". Dự án thật thì đi thử hoặc đối chiếu bản đồ chỉ đường trước khi đăng.
 - Kiểu 10 lấy số từ `duong-di.js` chép tay vào `the`; đổi điểm thì sửa cả hai. Ô xanh là bên gần hơn.
 - Kiểu 9 phải ghi "Mây mưa: mô phỏng".
+- Mẫu ở TP. Hồ Chí Minh: `engine/samples/ve-tinh-hcm/` (ô ảnh `48/P/XS`). Kênh hẹp hiện màu đen thì thêm `"nuocThem": 15000`. Toà tháp nổi tiếng chỉ là khối hộp hoặc sai chiều cao thì dựng lại dáng như `thap.py` trong thư mục đó, chạy sau `ban-do.py`.
 - Đổi chỗ khác: đổi `ban-do.json`, chạy lại hai lệnh dữ liệu, sửa `tam`, `anh`, `tinh`, `vung`, điểm máy quay và nhãn trong spec.
 
 ## Video 6 giây kiểu nghệ thuật (kiểu hình `ban-do-nghe-thuat`)
@@ -110,6 +111,7 @@ Cùng dữ liệu thật nhưng vẽ lại bằng chất liệu khác, nên khô
 
 - Dữ liệu cần: `du-lieu.js` và `nuoc.png`, làm bằng hai lệnh dữ liệu ở mục trên. Nhạc, ảnh tĩnh, render dùng đúng các lệnh ở mục trên.
 - Đổi chỗ: đổi `map.data`, `map.nuoc`, `tam`. Sách nổi thì đặt `tam` cho gáy sách trùng dòng sông. Cầu Rồng và chữ trên bìa đang viết thẳng trong `sach.js`, thành phố khác phải sửa.
+- Mạ vàng ở nơi có tháp rất cao: thêm `xa`, `nhinCao`, `caoNha` vào spec để tháp không vượt khung (xem `ve-tinh-hcm/15-ma-vang`).
 - Thuyền trong tranh màu nước đặt bằng `thuyen: [[n, vị trí ngang 0..1]]`; máy tự tìm mặt nước.
 - Chiều cao nhà đã phóng lên cho dễ thấy, nên dòng nguồn phải ghi "minh hoạ".
 - Thêm chất liệu mới: thêm một file cảnh, không chép lại cảnh cũ rồi đổi màu. User muốn mỗi video một phong cách khác hẳn.

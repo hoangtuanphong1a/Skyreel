@@ -1,10 +1,11 @@
-import { ArrowRight, Buildings, CaretRight, Check, ClockCounterClockwise, Folder, ImageSquare, MagicWand, Package, Paperclip, Sparkle, Storefront, Waveform, Wrench, X } from '@phosphor-icons/react'
+import { ArrowRight, Buildings, CaretRight, Check, ClockCounterClockwise, Folder, ImageSquare, MagicWand, MapTrifold, Package, Paperclip, Sparkle, SquaresFour, Storefront, Waveform, Wrench, X } from '@phosphor-icons/react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { addAsset } from '../api/assets'
 import { ApiError } from '../api/http'
-import { createJob, PROMPT_CAN_HO } from '../api/videoJobs'
+import { createJob, getJob, inputFile } from '../api/videoJobs'
+import { BDS_SKILLS, isTemplate, skillById, skillOf, withPlace, type BdsSkillId } from '../data/skills'
 import type { PlaceResult } from '../api/geo'
 import { createProject, fillPhotoSlots, listProjects, saveProject } from '../api/projects'
 import { purgeDemo } from '../api/seed'
@@ -23,6 +24,7 @@ import { cx, formatDateVi } from '../lib/format'
 import { useTypewriter } from '../lib/useTypewriter'
 import { useT, type Key } from '../i18n'
 import { Button } from '../ui/Button'
+import { Dialog } from '../ui/Dialog'
 import { Dropdown } from '../ui/Dropdown'
 import { Skeleton } from '../ui/Skeleton'
 
@@ -94,20 +96,35 @@ export function HomePage() {
   const fileInput = useRef<HTMLInputElement>(null)
 
   const [category, setCategory] = useState<VideoCategory>('bds')
+  // skill BĐS: chip đang chọn; dòng "Kiểu video" trong ô soạn được ưu tiên khi khách tự dán prompt
+  const [skill, setSkill] = useState<BdsSkillId>('can-ho')
+  const [swap, setSwap] = useState<BdsSkillId | null>(null)
+  const [loadingOld, setLoadingOld] = useState(() => !!params.get('tu'))
   const cat = CATEGORIES.find((c) => c.id === category)!
   const catTemplates = templates.filter((t) => t.category === category)
   // BĐS: làm video thật trên server từ prompt mẫu + ảnh; các loại khác vẫn mở editor như cũ
   const serverJob = category === 'bds'
   const needsPlace = category !== 'review' && !serverJob
+  const textSkill = skillOf(text) ?? skill
+  const curSkill = skillById(textSkill)
+  const pickPlace = serverJob && textSkill === 'ban-do-3d'
   const brief = useMemo(() => parseBrief(text, category, lang), [text, category, lang])
   const chosenTpl = tpl === 'auto' ? brief.templateId ?? catTemplates[0].id : tpl
   const chosenName = tc(templates.find((x) => x.id === chosenTpl)?.name ?? '')
   const examples = cat.examples[lang]
   const typed = useTypewriter(examples, { paused: !!text })
-  const canStart = serverJob ? !!(text.trim() && files.length) : needsPlace ? !!place : !!(text.trim() || files.length)
+  const canStart = serverJob ? !!(text.trim() && (files.length || !curSkill.needsImage)) : needsPlace ? !!place : !!(text.trim() || files.length)
   const pickCategory = (c: VideoCategory) => { setCategory(c); setTpl('auto') }
   const [dragging, setDragging] = useState(false)
   const body = useMemo(() => getTemplate(chosenTpl)?.build((place ?? DEMO_PLACE).center) ?? null, [chosenTpl, place])
+
+  const applySkill = (id: BdsSkillId) => {
+    setSkill(id); setSwap(null)
+    setText(skillById(id).prompt[lang])
+    area.current?.focus()
+  }
+  // ô trống hoặc còn nguyên prompt mẫu thì thay luôn; có chữ riêng của khách thì hỏi trước
+  const chooseSkill = (id: BdsSkillId) => { if (!text.trim() || isTemplate(text)) applySkill(id); else setSwap(id) }
 
   const fillExample = () => {
     setText(typed.full)
@@ -116,6 +133,20 @@ export function HomePage() {
 
   useEffect(() => { purgeDemo().catch(() => {}).then(() => listProjects()).then((l) => setRecent(l.slice(0, 3))).catch(() => setRecent([])) }, [])
   useEffect(() => { if (params.get('moi')) area.current?.focus() }, [params])
+  // "Sửa prompt" từ trang duyệt: nạp lại prompt và ảnh của job cũ để soạn job mới
+  const from = params.get('tu')
+  useEffect(() => {
+    if (!from) return
+    let stop = false
+    getJob(from).then(async (j) => {
+      if (stop) return
+      setCategory('bds'); setSkill(j.style === 'ban-do-3d' ? 'ban-do-3d' : 'can-ho'); setText(j.prompt)
+      const got = await Promise.all(j.images.map((im) => inputFile(from, im.name).catch(() => null)))
+      if (!stop) setFiles(got.filter((f): f is File => f !== null))
+    }).catch((e) => { if (!stop) setFileErr(e instanceof ApiError ? e.message : String(e)) })
+      .finally(() => { if (!stop) setLoadingOld(false) })
+    return () => { stop = true }
+  }, [from])
 
   const addFiles = (list: FileList | null) => {
     if (!list) return
@@ -131,9 +162,10 @@ export function HomePage() {
     setBusy(true); setLimit(''); setFileErr('')
     if (serverJob) {
       try {
-        // vị trí chọn trên bản đồ thành dòng "Toạ độ" nếu prompt chưa có (cảnh vệ tinh cần toạ độ)
+        // vị trí chọn trên bản đồ thành dòng "Toạ độ" (cảnh vệ tinh cần toạ độ). Bản đồ 3D: thay luôn giá trị mẫu của dòng đó
         const coord = place && !/to[aạ]\s*đ[oộ]\s*:/i.test(text) ? `\nToạ độ: ${place.center[1]}, ${place.center[0]}` : ''
-        const job = await createJob(text.trim() + coord, files)
+        const sent = pickPlace && place ? withPlace(text.trim(), place.center) : text.trim() + coord
+        const job = await createJob(sent, files)
         nav(`/video/${job.id}`)
       } catch (e) {
         setFileErr(e instanceof ApiError ? e.message : String(e))
@@ -209,6 +241,21 @@ export function HomePage() {
             <span className="ml-auto hidden pr-2 text-xs text-fg-3 md:inline">{t('home.moreSoon')}</span>
           </div>
 
+          {serverJob && (
+            <div role="radiogroup" aria-label={t('home.skillGroup')} className="flex flex-wrap gap-1.5 px-5 pt-3">
+              {BDS_SKILLS.map((s) => {
+                const on = textSkill === s.id
+                return (
+                  <button key={s.id} type="button" role="radio" aria-checked={on} title={s.desc[lang]} onClick={() => chooseSkill(s.id)}
+                    className={cx('inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-[color,background-color,transform] duration-200 active:scale-[0.98]',
+                      on ? 'bg-accent-soft text-sky shadow-[inset_0_0_0_1px_var(--border-strong)]' : 'bg-surface-2 text-fg-2 shadow-[inset_0_0_0_1px_var(--border)] hover:text-fg')}>
+                    {s.id === 'ban-do-3d' ? <MapTrifold size={14} /> : <SquaresFour size={14} />}{s.name[lang]}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
           <div className="relative px-5 pt-3">
             <label htmlFor="brief" className="sr-only">{t('home.briefLabel')}</label>
             {!text && (
@@ -219,7 +266,7 @@ export function HomePage() {
             <textarea
               id="brief"
               ref={area}
-              rows={serverJob && text.includes('\n') ? 9 : 3}
+              rows={serverJob && text.includes('\n') ? Math.min(13, Math.max(9, text.split('\n').length)) : 3}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
@@ -253,18 +300,18 @@ export function HomePage() {
             </div>
           )}
 
-          {serverJob ? <p className="px-5 pb-2 text-xs text-fg-3">{t('home.promptHint')}</p> : body && <StoryStrip body={body} files={files} maxSeconds={plan.maxSeconds} />}
+          {serverJob ? <p className="px-5 pb-2 text-xs text-fg-3">{loadingOld ? t('home.oldLoading') : t(pickPlace ? 'home.promptHint3d' : 'home.promptHint')}</p> : body && <StoryStrip body={body} files={files} maxSeconds={plan.maxSeconds} />}
 
-          {needsPlace && (
+          {(needsPlace || pickPlace) && (
             <div className="px-3">
-              <AddressSearch bare value={place} initialQuery={place ? undefined : brief.place ?? undefined} onPick={setPlace}
-                label={t('home.placeLabelPlace')}
-                placeholder={t('home.placePhPlace')} />
+              <AddressSearch bare value={place} initialQuery={place || pickPlace ? undefined : brief.place ?? undefined} onPick={setPlace}
+                label={pickPlace ? t('home.placeLabelBds') : t('home.placeLabelPlace')}
+                placeholder={pickPlace ? t('home.placePhBds') : t('home.placePhPlace')} />
             </div>
           )}
 
           <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-line px-3 py-3">
-            {serverJob ? <Button variant="subtle" size="sm" onClick={() => { setText(PROMPT_CAN_HO); area.current?.focus() }}><Sparkle size={15} className="text-cyan" /> {t('home.usePrompt')}</Button> : <>
+            {serverJob ? <Button variant="subtle" size="sm" onClick={() => chooseSkill(skill)}><Sparkle size={15} className="text-cyan" /> {t('home.usePrompt')}</Button> : <>
             <div role="radiogroup" aria-label={t('home.aspectGroup')} className="flex rounded-ctl bg-surface-2 p-0.5">
               {ASPECTS.map((a) => {
                 const on = a.value === aspect
@@ -290,7 +337,7 @@ export function HomePage() {
             <Button variant="subtle" size="sm" onClick={() => fileInput.current?.click()}><Paperclip size={15} /> {t('home.photos')}{files.length ? ` (${files.length})` : ''}</Button>
             <input ref={fileInput} type="file" multiple accept={ACCEPTED_TYPES.join(',')} className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
             <span className="ml-auto hidden items-center gap-1 text-[11px] text-fg-3 md:flex"><kbd className="font-mono">Ctrl</kbd>+<kbd className="font-mono">Enter</kbd></span>
-            <Button className="max-md:ml-auto" disabled={!canStart || busy} onClick={start} title={canStart ? 'Ctrl + Enter' : serverJob ? t('home.needPromptPhotos') : needsPlace ? t('home.needPlace') : t('home.needText')}>{t('home.start')} <ArrowRight size={16} weight="bold" /></Button>
+            <Button className="max-md:ml-auto" disabled={!canStart || busy} onClick={start} title={canStart ? 'Ctrl + Enter' : serverJob ? t(curSkill.needsImage ? 'home.needPromptPhotos' : 'home.needPrompt') : needsPlace ? t('home.needPlace') : t('home.needText')}>{t('home.start')} <ArrowRight size={16} weight="bold" /></Button>
           </div>
         </motion.div>
 
@@ -332,6 +379,10 @@ export function HomePage() {
         </div>
       </Reveal>
 
+      <Dialog open={swap !== null} onClose={() => setSwap(null)} title={t('home.swapTitle')} width="sm"
+        footer={<><Button variant="subtle" onClick={() => setSwap(null)}>{t('home.swapKeep')}</Button><Button onClick={() => { if (swap) applySkill(swap) }}>{t('home.swapYes')}</Button></>}>
+        {swap && t('home.swapBody', { name: skillById(swap).name[lang] })}
+      </Dialog>
     </div>
     </MotionConfig>
   )

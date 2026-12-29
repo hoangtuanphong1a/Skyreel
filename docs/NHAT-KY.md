@@ -2,6 +2,58 @@
 
 Mỗi ngày một mục, mới nhất ở trên. Mỗi mục: đã thử gì, kết quả (đã chạy thật hay chỉ là giả định), bài học, sửa skill chỗ nào.
 
+## 2026-12-28: skill "Bản đồ 3D chung cư" làm từ web, chạy thử thật 3 job
+
+**User yêu cầu:** khách chọn kiểu video BĐS trên web, sửa prompt mẫu, gửi ảnh; server dựng video không dùng AI. Xem ảnh tĩnh và nghe lời đọc, duyệt rồi mới render.
+
+**Đã làm:** web có chip chọn kiểu (Căn hộ, Bản đồ 3D chung cư), prompt mẫu, chọn vị trí dự án thay dòng Toạ độ; trang job có bước duyệt (ảnh tĩnh, lời đọc, nút "Duyệt, render video", "Sửa prompt"). Server: trạng thái REVIEW, duyệt rồi mới vào hàng render, cache bản đồ theo toạ độ.
+
+**Đã chạy thật:**
+- Job Savila (TP.HCM, không ảnh): chuẩn bị xong, 7 ảnh tĩnh. Lần đầu nền đất đen: SwiftShader (WebGL chạy bằng CPU trong Chrome không GPU) vẽ texture canvas 8192 px thành đen. Hạ cả 3 canvas xuống 4096 thì ra đủ ảnh vệ tinh, đường, cây.
+- Pin điểm đến đè chip "SkyReel · Bản đồ 3D" và nhãn pin đè tiêu đề: chip mờ đi khi pin chạm, nhãn pin trong vùng tiêu đề bị ẩn. Đã xem lại ảnh tĩnh, hết đè.
+- "Sửa prompt" đưa về trang chủ với prompt cũ, chip đúng kiểu; chạy lại dùng cache bản đồ nên nhanh.
+- Job Đà Nẵng lỗi "Không có ảnh nào phủ đủ vùng". Nguyên nhân: tên ô Sentinel tính bằng MGRS là 49QBT, kho ảnh không có ô này; Đà Nẵng nằm trong ô 48PZC và 49PBT (múi, dải vĩ độ bên cạnh). Sửa `engine/ban-do.py`: tìm ảnh theo vùng qua STAC earth-search, chỉ nhận ảnh có khung chứa trọn vùng, đọc thẳng phần cần từ COG (`/vsicurl/`) thay vì tải cả file. Chạy thử: Đà Nẵng 36 giây (48PZC, mây 0,1%), TP.HCM 30 giây (48PXS). STAC lỗi thì quay về liệt kê theo ô như cũ.
+- Job Hà Nội lỗi mạng khi tải dữ liệu nhà Overture (lỗi tạm thời, chưa chạy lại).
+- "Làm lại từ đầu" không nạp lại ảnh: web gọi `input/input/01.jpg`. Sửa `inputFile` bỏ tiền tố `input/`, có test.
+- Chip kiểu video giờ theo dòng "Kiểu video" trong prompt khi khách tự gõ.
+
+**Chưa có video nào xuất ra.** Render 46 giây bằng CPU khoảng 7 khung mỗi phút mỗi phần, cả video ước 65 phút. Server dev ở chế độ watch tự khởi động lại giữa chừng làm render chạy lại từ đầu. User dừng hết.
+
+**Bài học:** đừng đoán tên ô ảnh vệ tinh, hỏi kho theo vùng. Render bằng CPU quá chậm cho web khách tự làm; cần đo render bằng GPU (Colab hoặc máy thuê, không chạy trên máy user vì máy yếu) và hỏi môi giới có trả tiền không trước khi làm tiếp.
+
+**Test:** web 195/197 (2 bài `router.test.tsx` đỏ từ trước, đã kiểm ở HEAD), server 97/97.
+
+## 2026-12-25: hai phim Peninsula Private Đà Nẵng, trông như quay thật
+
+**User yêu cầu:** làm hai video theo hai clip mẫu motionsites (công trường mọc thành toà nhà, chọn tầng rồi vào căn hộ), dùng ảnh dự án user gửi, không làm khối 3D. Xem bản đầu của video 2, user nói chỉ mới vẽ bề ngoài, phải dựa vào bản thiết kế phục dựng phòng và nội thất, xây lên, dài 90 giây.
+
+**Đã làm:** skill mới `skills/phim-phoi-canh/`; kiểu hình `engine/styles/phoi-canh/` (`dung-toa`, `chon-tang`, phần `xayCan`); chụp khuôn `engine/khuon.mjs`; công cụ tạo ảnh và cảnh quay ở `tools/canh-quay-ai/`. `render.mjs`, `anh-tinh.mjs` nhận `w`, `h` và `clips` trong spec; `hieu-ung.py` thêm tiếng công trường. Mẫu: `engine/samples/peninsula/` (`1-dung-toa`, `2-chon-tang`, `3-xay-can`), mỗi mẫu có `prompt.txt`.
+
+**Nguồn số liệu:** tài liệu dự án user gửi. Căn P2-05: 8,15 x 10,05 m, thông thuỷ 72,8 m², tim tường 81,6 m².
+
+**Mô hình đã dùng:** FLUX.2-klein-4B (Apache-2.0). Wan2.2-TI2V-5B (Apache-2.0), bản Turbo của quanhaol không ghi giấy phép, cần xác nhận trước khi bán dịch vụ.
+
+**Đã chạy thật:** xuất ba phim ở 1920x1080, 30 khung mỗi giây: `1-dung-toa` 16 giây, `2-chon-tang` 19 giây, `3-xay-can` 90 giây. Đếm đủ khung, không có đoạn đứng hình, tiếng không vỡ (đỉnh từ −2,3 tới −5,1 dB). Đã xem ảnh trích dọc từng phim. User đã chê bản `2-chon-tang`, `3-xay-can` là bản thay thế, chưa có phản hồi.
+
+**Bài học:** khuôn 3D chỉ để giữ đúng bố cục, hình lên phim là ảnh AI chiếu lại lên khuôn. AI hay bịt ô cửa trong ảnh gạch và hay vẽ thêm cửa sổ, phải so từng ảnh với bản vẽ. Chữ AI viết hay sai chính tả.
+
+**Còn thiếu:** vật liệu, màu nội thất và cảnh ngoài cửa sổ là AI vẽ minh hoạ, chưa đối chiếu với nhà mẫu thật. Claude không nghe được âm thanh. Chưa chạy thử trên Windows.
+
+**Lưu ý:** `clip/*.mp4` là bản nén của các thư mục khung hình cùng tên. Mất thư mục thì tách lại: `ffmpeg -i ho.mp4 -start_number 0 -q:v 2 ho/%04d.jpg`. Video `3-xay-can` trong repo là bản nén nhẹ.
+
+## 2026-12-25: 5 video vệ tinh TP. Hồ Chí Minh
+
+**User yêu cầu:** làm thêm video vệ tinh, địa điểm Hồ Chí Minh.
+
+**Đã làm:** `engine/samples/ve-tinh-hcm/`, khu Landmark 81 và khúc sông Sài Gòn (Bình Thạnh), mỗi video 6 giây: `1-vu-tru`, `3-ngay-dem`, `4-radar`, `7-theo-duong` (tới chợ Bến Thành), `15-ma-vang`. Mỗi thư mục có `hcm-<tên>.mp4`, `spec.json`, `tieng.wav`, `prompt.txt`. Tên file có `hcm-` vì `xuat-mau-web.py` lấy tên file làm id, trùng tên sẽ đè video Đà Nẵng. Chưa thêm 5 video vào danh sách trong `xuat-mau-web.py`.
+
+**Bài học:**
+- Overture chỉ có một khối hộp cho Landmark 81 và ghi sai chiều cao Bitexco (20 m). `thap.py` dựng lại dáng hai tháp, chạy sau `ban-do.py`.
+- Khúc sông ở cầu Bình Lợi và các kênh hẹp bị bỏ sót nên hiện màu đen. Thêm `"nuocThem"` vào `ban-do.json`, `anh-ve-tinh.py` lấy thêm mặt nước từ Overture.
+- Tháp 461 m vượt khỏi khung của cảnh mạ vàng. `ma-vang.js` nhận thêm `xa`, `nhinCao`, `caoNha`; không ghi thì giữ như cũ.
+
+**Đã kiểm:** cả 5 video đủ 180 khung, 6,0 giây, có tiếng, không đứng hình. Chưa nghe được âm thanh, chưa chạy lại trên Windows. Số phút đi đường là ước tính.
+
 ## 2026-12-25: dựng trang chủ mới theo mockup v3
 
 **User yêu cầu:** "giao diện hôm qua khá tốt, bắt đầu build lại trang chủ cho SkyReel và dùng cho đúng logo". Sau đó: video giữa vòng phải hiện ngay khi quay tới, không chờ.

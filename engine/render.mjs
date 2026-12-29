@@ -38,6 +38,7 @@ export function resolveAssets(spec, baseDir) {
   if (s.hero?.depth) s.hero.depth = url(s.hero.depth)
   if (s.plan?.img) s.plan.img = url(s.plan.img)
   if (s.plan?.floor) s.plan.floor = url(s.plan.floor)
+  for (const ph of s.photos || []) if (ph.img) ph.img = url(ph.img)
   for (const r of s.rooms || []) { if (r.img) r.img = url(r.img); if (r.depth) r.depth = url(r.depth) }
   for (const l of s.place?.stills?.levels || []) l.img = url(l.img)
   if (s.map) for (const k in s.map) if (typeof s.map[k] === 'string') s.map[k] = url(s.map[k])
@@ -74,7 +75,7 @@ async function main() {
   const browser = await puppeteer.launch({ executablePath: chrome(), args: ['--allow-file-access-from-files', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-webgl'] })
   try {
     const page = await browser.newPage()
-    await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 })
+    await page.setViewport({ width: spec.w || 1080, height: spec.h || 1920, deviceScaleFactor: 1 })
     await page.evaluateOnNewDocument((s) => { window.SPEC = s }, resolveAssets(spec, dirname(specPath)))
     await page.goto(pathToFileURL(page0).href, { waitUntil: 'networkidle0', timeout: 120000 })
     await page.evaluate(() => document.fonts.ready)

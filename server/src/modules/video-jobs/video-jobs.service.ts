@@ -2,12 +2,15 @@ import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleIni
 import { ConfigService } from '@nestjs/config';
 import { VideoJobStatus, type Prisma, type VideoJob } from '@prisma/client';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { extname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgentsService } from './agents';
 import { CreditsService } from './credits';
-import { stillsFromManifest } from './prompt-parser';
+import { detectSkill, stillsFromManifest } from './prompt-parser';
+import { prepare, renderFinal, type BanDo3dSetup, type Runner } from './skills/ban-do-3d/pipeline';
+import { parseBanDo3d } from './skills/ban-do-3d/prompt';
+import { geocodeNear, reverseCity } from './skills/geocode';
 import type { SatStills, VideoSpec } from './spec';
 
 export const MAX_IMAGES = 12;
@@ -19,13 +22,24 @@ export type JobView = Pick<VideoJob, 'id' | 'style' | 'prompt' | 'agent' | 'stat
   spec: VideoSpec | null;
   images: { name: string }[];
   hasVideo: boolean;
+  /** ảnh tĩnh chờ duyệt (skill bản đồ 3D), tên file trong stills/ */
+  stills: string[];
+  hasVoice: boolean;
 };
+
+/** Bước ghi khi khách đã duyệt, để run() biết chỉ còn render. */
+const APPROVED_STEP = 'Đã duyệt, chờ dựng video';
 
 @Injectable()
 export class VideoJobsService implements OnModuleInit {
   private readonly logger = new Logger(VideoJobsService.name);
   private readonly queue: string[] = [];
   private busy = false;
+  /** tra địa điểm; test thay bằng bản giả để không gọi mạng */
+  geo: { geocodeNear: (name: string, c: [number, number]) => Promise<[number, number] | null>; reverseCity: (c: [number, number]) => Promise<string> } = {
+    geocodeNear: (n, c) => geocodeNear(n, c),
+    reverseCity: (c) => reverseCity(c),
+  };
 
   constructor(
     private readonly prisma: PrismaService,
@@ -45,9 +59,13 @@ export class VideoJobsService implements OnModuleInit {
     return resolve(this.config.get('ENGINE_DIR') || join(process.cwd(), '..', 'engine'));
   }
 
-  /** Khởi động lại server: job đang chạy dở quay về hàng đợi. */
   async onModuleInit() {
     if (process.env.NODE_ENV === 'test') return;
+    await this.resume();
+  }
+
+  /** Khởi động lại server: job đang chạy dở quay về hàng đợi. Job chờ duyệt (REVIEW) giữ nguyên. */
+  async resume() {
     await this.prisma.videoJob.updateMany({ where: { status: VideoJobStatus.RUNNING }, data: { status: VideoJobStatus.QUEUED, step: null, progress: 0 } });
     const pending = await this.prisma.videoJob.findMany({ where: { status: VideoJobStatus.QUEUED }, orderBy: { createdAt: 'asc' }, select: { id: true } });
     pending.forEach((j) => this.enqueue(j.id));
@@ -60,26 +78,76 @@ export class VideoJobsService implements OnModuleInit {
       spec: (spec as unknown as VideoSpec) ?? null,
       images: ((images as { name: string }[]) || []).map((i) => ({ name: i.name })),
       hasVideo: j.status === VideoJobStatus.DONE && existsSync(join(this.dir(j.id), 'output.mp4')),
+      stills: this.stillsOf(j),
+      hasVoice: j.style === 'ban-do-3d' && existsSync(join(this.dir(j.id), 'tieng.wav')),
     };
+  }
+
+  private stillsOf(j: VideoJob): string[] {
+    const d = join(this.dir(j.id), 'stills');
+    if (j.style !== 'ban-do-3d' || !existsSync(d)) return [];
+    return readdirSync(d).filter((f) => /^\d[\d.]*\.jpg$/.test(f)).sort();
   }
 
   async create(userId: number, prompt: string, files: Express.Multer.File[]): Promise<JobView> {
     const text = (prompt || '').trim();
     if (!text) throw new BadRequestException('Thiếu prompt');
     if (text.length > 5000) throw new BadRequestException('Prompt quá dài (tối đa 5000 ký tự)');
-    if (!files?.length) throw new BadRequestException('Cần ít nhất 1 ảnh');
+    files = files || [];
+    const style = detectSkill(text);
+    // skill bản đồ 3D: đọc và kiểm khuôn, tra điểm đến ngay lúc tạo để báo lỗi sớm; ảnh không bắt buộc
+    let setup: BanDo3dSetup | undefined;
+    if (style === 'ban-do-3d') setup = await this.setupBanDo3d(text);
+    else if (!files.length) throw new BadRequestException('Cần ít nhất 1 ảnh');
     if (files.length > MAX_IMAGES) throw new BadRequestException(`Tối đa ${MAX_IMAGES} ảnh`);
     for (const f of files) {
       if (!IMAGE_TYPES[f.mimetype]) throw new BadRequestException(`Ảnh "${f.originalname}" không phải JPG, PNG hoặc WEBP`);
       if (f.size > MAX_IMAGE_BYTES) throw new BadRequestException(`Ảnh "${f.originalname}" lớn hơn 10 MB`);
     }
     const images = files.map((f, i) => ({ name: `input/${String(i + 1).padStart(2, '0')}${IMAGE_TYPES[f.mimetype]}`, original: f.originalname.slice(0, 200) }));
-    const job = await this.prisma.videoJob.create({ data: { userId, prompt: text, images: images as Prisma.InputJsonValue } });
+    const job = await this.prisma.videoJob.create({
+      data: { userId, prompt: text, style, images: images as Prisma.InputJsonValue, ...(setup ? { spec: setup as unknown as Prisma.InputJsonValue } : {}) },
+    });
     const d = this.dir(job.id);
     mkdirSync(join(d, 'input'), { recursive: true });
     files.forEach((f, i) => writeFileSync(join(d, images[i].name), f.buffer));
     this.enqueue(job.id);
     return this.view(job);
+  }
+
+  private async setupBanDo3d(text: string): Promise<BanDo3dSetup> {
+    const { input, missing, errors } = parseBanDo3d(text);
+    if (missing.length) throw new BadRequestException(`Prompt còn thiếu: ${missing.join(', ')}`);
+    if (errors.length || !input) throw new BadRequestException(errors.join('. '));
+    const dest: BanDo3dSetup['dest'] = {}, names: BanDo3dSetup['names'] = {}, notFound: string[] = [];
+    for (const [i, name] of input.destinations.entries()) {
+      let pt: [number, number] | null;
+      try {
+        pt = await this.geo.geocodeNear(name, input.center);
+      } catch {
+        throw new BadRequestException('Chưa tra được điểm đến, thử lại sau ít phút');
+      }
+      if (!pt) notFound.push(name);
+      else {
+        dest[`d${i + 1}`] = pt;
+        names[`d${i + 1}`] = name;
+      }
+    }
+    if (notFound.length) throw new BadRequestException(`Không tìm thấy điểm đến trong vòng 15 km quanh dự án: ${notFound.join(', ')}. Ghi tên đầy đủ hơn hoặc bỏ dòng đó.`);
+    return { input, dest, names };
+  }
+
+  /** Khách duyệt ảnh tĩnh và giọng: đưa job lại hàng đợi để render. Chỉ từ REVIEW, duyệt hai lần thì lần sau báo lỗi. */
+  async approve(userId: number, id: string): Promise<JobView> {
+    const j = await this.getOwned(userId, id);
+    const spec = { ...((j.spec as object) || {}), approved: true };
+    const r = await this.prisma.videoJob.updateMany({
+      where: { id, status: VideoJobStatus.REVIEW },
+      data: { status: VideoJobStatus.QUEUED, step: APPROVED_STEP, progress: 0, error: null, spec: spec as Prisma.InputJsonValue },
+    });
+    if (!r.count) throw new BadRequestException('Video này không ở bước chờ duyệt');
+    this.enqueue(id);
+    return this.view((await this.prisma.videoJob.findUnique({ where: { id } }))!);
   }
 
   async listMine(userId: number): Promise<JobView[]> {
@@ -104,6 +172,7 @@ export class VideoJobsService implements OnModuleInit {
   /** Khách tự sửa spec trong editor rồi render lại (không tốn credit). */
   async updateSpec(userId: number, id: string, spec: VideoSpec): Promise<JobView> {
     const j = await this.getOwned(userId, id);
+    if (j.style !== 'can-ho') throw new BadRequestException('Kiểu video này sửa bằng cách sửa prompt rồi làm lại');
     if (j.status === VideoJobStatus.RUNNING || j.status === VideoJobStatus.QUEUED) throw new BadRequestException('Video đang làm, đợi xong rồi sửa');
     // ảnh vệ tinh do server chụp, khách không tự đặt; đổi toạ độ thì bỏ ảnh cũ để chụp lại
     const old = (j.spec as unknown as VideoSpec | null)?.place;
@@ -117,6 +186,7 @@ export class VideoJobsService implements OnModuleInit {
   /** Nhờ agent sửa bằng lời: kiểm credit, gọi Claude, trừ credit theo token thật, render lại. */
   async agentEdit(userId: number, id: string, instruction: string): Promise<JobView & { charged: number }> {
     const j = await this.getOwned(userId, id);
+    if (j.style !== 'can-ho') throw new BadRequestException('Kiểu video này sửa bằng cách sửa prompt rồi làm lại');
     if (!j.spec) throw new BadRequestException('Video chưa có spec để sửa');
     if (j.status === VideoJobStatus.RUNNING || j.status === VideoJobStatus.QUEUED) throw new BadRequestException('Video đang làm, đợi xong rồi sửa');
     const claude = this.agents.getClaude(); // cờ tắt thì dừng ở đây, không gọi API
@@ -159,6 +229,7 @@ export class VideoJobsService implements OnModuleInit {
   private async run(id: string) {
     const j = await this.prisma.videoJob.findUnique({ where: { id } });
     if (!j || j.status !== VideoJobStatus.QUEUED) return;
+    if (j.style === 'ban-do-3d') return this.runBanDo3d(j);
     const d = this.dir(id);
     try {
       await this.set(id, { status: VideoJobStatus.RUNNING, step: 'Đọc prompt và ảnh', progress: 2, error: null });
@@ -185,6 +256,74 @@ export class VideoJobsService implements OnModuleInit {
       const msg = e?.response?.message || e?.message || String(e);
       await this.set(id, { status: VideoJobStatus.FAILED, step: null, error: String(msg).slice(0, 500) });
     }
+  }
+
+  /**
+   * Skill bản đồ 3D. Chưa duyệt: lấy dữ liệu, lời, giọng, ảnh tĩnh rồi dừng ở REVIEW.
+   * Đã duyệt: render 3 phần song song không tiếng, ghép, lồng tiếng một lần.
+   */
+  private async runBanDo3d(j: VideoJob) {
+    const id = j.id, d = this.dir(id), setup = j.spec as unknown as BanDo3dSetup;
+    const run = this.runner(id);
+    try {
+      await this.set(id, { status: VideoJobStatus.RUNNING, error: null });
+      if (setup.approved) {
+        await renderFinal(d, run);
+        await this.set(id, { status: VideoJobStatus.DONE, step: 'Xong', progress: 100 });
+      } else {
+        mkdirSync(d, { recursive: true });
+        await prepare({
+          dir: d,
+          cacheRoot: resolve(this.root(), '..', 'ban-do-cache'),
+          setup,
+          images: (j.images as { name: string }[]) || [],
+          year: new Date().getFullYear(),
+          run,
+          reverseCity: (c) => this.geo.reverseCity(c),
+        });
+        await this.set(id, { status: VideoJobStatus.REVIEW, step: 'Chờ duyệt ảnh tĩnh', progress: 100 });
+      }
+    } catch (e: any) {
+      const msg = e?.response?.message || e?.message || String(e);
+      await this.set(id, { status: VideoJobStatus.FAILED, step: null, error: String(msg).slice(0, 500) });
+    }
+  }
+
+  /** Cài đặt Runner cho pipeline: chạy script trong engine/, đọc "progress i n", gom lỗi. */
+  private runner(id: string): Runner {
+    const engine = this.engineDir();
+    const python = this.config.get('PYTHON') || 'python';
+    const exec = (cmd: string, args: string[], band?: [number, number]) =>
+      new Promise<string>((ok, fail) => {
+        const p = spawn(cmd, args, { cwd: engine, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+        let out = '', err = '', last = 0;
+        p.stdout.on('data', (b: Buffer) => {
+          const s = b.toString();
+          out += s;
+          if (!band) return;
+          for (const line of s.split(/\r?\n/)) {
+            const m = line.match(/^progress (\d+) (\d+)/);
+            if (!m) continue;
+            const pct = band[0] + Math.floor((+m[1] / +m[2]) * (band[1] - band[0]));
+            if (pct - last >= 2) { last = pct; void this.tick(id, pct); }
+          }
+        });
+        p.stderr.on('data', (b: Buffer) => { err = (err + b.toString()).slice(-800); });
+        p.on('error', fail);
+        p.on('close', (code) => {
+          if (code === 0) return ok(out);
+          const lastLine = (err.trim().split(/\r?\n/).pop() || '').slice(0, 300);
+          this.logger.warn(`${args[0]} thoát mã ${code}: ${err}`);
+          fail(new Error(`${args[0].split(/[\\/]/).pop()} lỗi: ${lastLine || 'mã ' + code}`));
+        });
+      });
+    return {
+      py: (script, args, band) => exec(python, [join(engine, script), ...args], band),
+      node: (script, args, band) => exec(process.execPath, [join(engine, script), ...args], band),
+      ffmpeg: (args) => exec('ffmpeg', args),
+      ffprobeDuration: async (file) => +(await exec('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file])).trim(),
+      step: async (step, progress) => { await this.set(id, { step, progress }); },
+    };
   }
 
   /**

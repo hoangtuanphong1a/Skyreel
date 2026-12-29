@@ -62,6 +62,24 @@ export class VideoJobsController {
     res.sendFile(await this.jobs.fileOf(req.user.id, id, `input/${name}`));
   }
 
+  @Post(':id/approve')
+  @ApiOperation({ summary: 'Duyệt ảnh tĩnh và giọng đọc, bắt đầu render (skill bản đồ 3D)' })
+  approve(@Req() req: AuthRequest, @Param('id') id: string) {
+    return wrap(this.jobs.approve(req.user.id, id));
+  }
+
+  @Get(':id/still/:name')
+  @ApiOperation({ summary: 'Ảnh tĩnh chờ duyệt' })
+  async still(@Req() req: AuthRequest, @Param('id') id: string, @Param('name') name: string, @Res() res: Response) {
+    res.sendFile(await this.jobs.fileOf(req.user.id, id, `stills/${name}`));
+  }
+
+  @Get(':id/voice')
+  @ApiOperation({ summary: 'Nghe giọng đọc và nhạc trước khi duyệt' })
+  async voice(@Req() req: AuthRequest, @Param('id') id: string, @Res() res: Response) {
+    res.sendFile(await this.jobs.fileOf(req.user.id, id, 'tieng.wav'));
+  }
+
   @Put(':id/spec')
   @ApiOperation({ summary: 'Khách tự sửa spec trong editor, render lại (không tốn credit)' })
   updateSpec(@Req() req: AuthRequest, @Param('id') id: string, @Body() spec: VideoSpec) {

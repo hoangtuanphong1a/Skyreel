@@ -22,6 +22,19 @@ export interface ParsedPrompt {
 export const norm = (s: string) =>
   s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
 
+export type SkillId = 'can-ho' | 'ban-do-3d';
+
+/** Chọn skill theo dòng "Kiểu video". Không có dòng hoặc không khớp thì là căn hộ (khuôn cũ). */
+export function detectSkill(text: string): SkillId {
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^\s*([^:]{2,40}?)\s*:\s*(.+?)\s*$/);
+    if (!m) continue;
+    const key = norm(m[1]);
+    if ((key === 'kieu video' || key === 'kieu') && /ban do 3d/.test(norm(m[2]))) return 'ban-do-3d';
+  }
+  return 'can-ho';
+}
+
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function roleOf(text: string): ImageRole {

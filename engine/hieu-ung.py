@@ -1,7 +1,7 @@
 """Thêm tiếng động (gió lướt khi máy quay bay, tiếng bật khi chữ hiện) vào tieng.wav, theo mục "sfx" trong spec.json.
 
 Chạy sau am-thanh.py: python hieu-ung.py <thư mục mẫu>. Âm thanh tự tổng hợp, không dùng file của ai.
-sfx: [{"t": "len-0.9", "kind": "gio"|"bat"|"tram"|"rung"|"nuoc"|"bot"|"chuong", "dur": 1.4, "vol": 0.3}]
+sfx: [{"t": "len-0.9", "kind": "gio"|"bat"|"tram"|"rung"|"nuoc"|"bot"|"may"|"chuong", "dur": 1.4, "vol": 0.3}]
 """
 import json, re, sys
 from pathlib import Path
@@ -37,13 +37,16 @@ def make(kind, dur):
         for _ in range(int(dur * 16)):
             i = int(rng.random() * max(1, n - SR // 12)); q = np.arange(SR // 14) / SR; f0 = rng.uniform(700, 1900); o[i:i + len(q)] += (np.sin(2 * np.pi * (f0 * q + f0 * 5 * q * q)) * np.exp(-q * 85) * rng.uniform(.3, 1))[:n - i]
         return o / np.abs(o).max() * edge
+    if kind == "may":  # máy xúc nổ trầm ở xa, có tiếng đất đá
+        f = np.fft.rfft(rng.standard_normal(n)); fr = np.maximum(np.fft.rfftfreq(n, 1 / SR), 1); o = np.fft.irfft(f * np.exp(-((np.log(fr / 170)) / .8) ** 2), n); o /= np.abs(o).max(); p = 27 * t + .4 * np.sin(2 * np.pi * .7 * t)
+        return (o * (.55 + .45 * np.maximum(0, np.sin(2 * np.pi * p))) + .35 * np.sin(2 * np.pi * 2 * p) + .2 * np.sin(2 * np.pi * 3 * p)) * .7 * edge
     if kind == "chuong":  # tiếng ting trong, ấm
         return sum(np.sin(2 * np.pi * f * t) * np.exp(-t * d) * a for f, d, a in ((1318.5, 5, .5), (1975.5, 6, .3), (2637, 9, .15))) * np.minimum(1, t * 600)
     return np.sin(2 * np.pi * (46 * t + 5 * (1 - np.exp(-t * 9)))) * np.exp(-t * 3.2) * np.minimum(1, t * 200)
 
 
 for e in spec.get("sfx", []):
-    w = make(e["kind"], e.get("dur", {"gio": 1.4, "bat": .25, "tram": 1.2, "rung": 2, "nuoc": 2, "bot": 1, "chuong": 1.2}[e["kind"]])).astype("float32") * e.get("vol", .2); i = max(0, int(sec(e["t"]) * SR)); m = min(len(w), len(y) - i)
+    w = make(e["kind"], e.get("dur", {"gio": 1.4, "bat": .25, "tram": 1.2, "rung": 2, "nuoc": 2, "bot": 1, "may": 2.5, "chuong": 1.2}[e["kind"]])).astype("float32") * e.get("vol", .2); i = max(0, int(sec(e["t"]) * SR)); m = min(len(w), len(y) - i)
     if m > 0: y[i:i + m] += w[:m, None]
 pk = np.abs(y).max()
 if pk > .89: y = np.tanh(y / .89 * .95) * .89

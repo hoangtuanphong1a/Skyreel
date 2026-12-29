@@ -225,6 +225,8 @@ enum VideoJobStatus {
   RUNNING
   DONE
   FAILED
+  // skill bản đồ 3D: đã có ảnh tĩnh và giọng, chờ khách duyệt rồi mới render
+  REVIEW
 }
 
 /// Một lần làm video: khách gửi ảnh + prompt, agent ra spec, engine render MP4.

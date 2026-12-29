@@ -7,6 +7,7 @@ Chạy sau ban-do.py (cần ve-tinh.jpg gốc và ban-do.json). Không ghi bư�
   nam-<năm>.jpg, ve-tinh.jpg, nuoc.png   ảnh đã cân màu cho giống nhau, và mặt nạ mặt nước (kênh cận hồng ngoại)
 ban-do.json cần thêm: "mien" và "tinh" [tây, nam, đông, bắc]; "bien": {"mien": [[kinh, vĩ]...], "tinh": [...]} là các điểm chắc chắn nằm ngoài biển;
   "anhNam": {"tu": 2017, "den": 2026, "thang": [2, 8], "chon": {"2018": 1}, "mauChuan": 2023}. "chon" ghi số thứ tự ảnh đẹp nhất sau khi xem goc-nam/.
+  "nuocThem": 15000 (không bắt buộc) thêm mặt nước từ Overture rộng hơn số m2 này, khi ảnh bỏ sót kênh hẹp.
 Quả đất (trai-dat.jpg) và mây (may.png) lấy từ gói npm three-globe: ảnh Blue Marble của NASA.
 Máy đi qua proxy riêng: đặt GDAL_CURL_CA_BUNDLE trỏ tới file chứng chỉ trước khi chạy.
 """
@@ -110,6 +111,17 @@ def water(n, im):
     _, l, st, _ = cv2.connectedComponentsWithStats(w); big = np.where(st[:, 4] > 2500 * s * s)[0]; return np.isin(l, big[big > 0])
 
 
+def rivers(w):
+    """Thêm sông, kênh từ Overture (du-lieu.js) khi ban-do.json có "nuocThem": số m2 nhỏ nhất. Dùng cho kênh hẹp và khúc sông có bèo mà cận hồng ngoại bỏ sót."""
+    if not cfg.get("nuocThem"): return w
+    D = json.loads((d / "du-lieu.js").read_text("utf8").split("=", 1)[1]); x0, y0, x1, y1 = D["satBounds"]; h, wd = w.shape; o = np.zeros((h, wd), "uint8")
+    px = lambda r: np.round((np.array(r) - [x0, y1]) * [wd / (x1 - x0), -h / (y1 - y0)] * 16).astype("int32")
+    for q in D["water"]:
+        if cv2.contourArea(np.array(q[0], "float32")) < cfg["nuocThem"]: continue
+        t = np.zeros_like(o); cv2.fillPoly(t, [px(r) for r in q], 1, shift=4); o |= t
+    return w | (o > 0)
+
+
 def paint(im, w, m):
     """Tô mặt nước theo khoảng cách tới bờ, giữ lại sóng và tàu của ảnh thật. m: mét mỗi điểm ảnh."""
     h, wd = w.shape; _, l, st, _ = cv2.connectedComponentsWithStats((~w).astype("uint8")); sm = np.where(st[:, 4] * m * m < 60000)[0]  # tàu, phao không tính là bờ
@@ -139,7 +151,7 @@ if "mau" in steps:
     big = np.array(Image.open(g0)); scene = lambda f: f.stem.split("_", 2)[2]; last = cfg["anh"].get("canh") or scene(jobs[max(jobs)])
     with Pool(6) as p:
         N = dict(zip(jobs, p.map(lambda y: nir(scene(jobs[y]), W, H), jobs))); nb = nir(last, big.shape[1], big.shape[0])
-    im = {y: np.array(Image.open(f)) for y, f in jobs.items()}; w = {y: water(N[y], im[y]) for y in jobs}; y0 = Y["mauChuan"]
+    im = {y: np.array(Image.open(f)) for y, f in jobs.items()}; w = {y: rivers(water(N[y], im[y])) for y in jobs}; y0 = Y["mauChuan"]
     ref = [np.clip(np.percentile(im[y0][..., c][~w[y0]], Q) * k + 3, 0, 250) for c, k in ((0, .93), (1, .94), (2, .91))]
     for y in jobs: save(paint(match(im[y], ~w[y], ref), w[y], km / W), f"nam-{y}.jpg"); print(f"nam-{y}.jpg nước {w[y].mean():.1%}")
-    wb = water(nb, big); save(paint(match(big, ~wb, ref), wb, km / big.shape[1]), "ve-tinh.jpg"); Image.fromarray(cv2.resize(wb.astype("uint8") * 255, (2048, round(2048 * big.shape[0] / big.shape[1])), interpolation=3)).save(d / "nuoc.png")
+    wb = rivers(water(nb, big)); save(paint(match(big, ~wb, ref), wb, km / big.shape[1]), "ve-tinh.jpg"); Image.fromarray(cv2.resize(wb.astype("uint8") * 255, (2048, round(2048 * big.shape[0] / big.shape[1])), interpolation=3)).save(d / "nuoc.png")

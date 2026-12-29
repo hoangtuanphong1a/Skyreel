@@ -11,7 +11,8 @@ spec:
   routes   [{pts, from, dur, to, color, w}]
   pins     [{at:[x,y,n] | local:[dọc,cao,ngang], top, main, from, to, lift}]
   heads    [{from, to, lines:[{text, kind: "nho"|"to"|"but", tone, at}]}]
-  build    {lot, rise, dur}  lift: [{t, v}]  glow: [{part, from, to, color}]
+  build    {lot, rise, dur, towers: 1..4 (mặc định 2), floors: số tầng vẽ (mặc định 7)}  lift: [{t, v}]  glow: [{part, from, to, color}]
+  photos   [{img, from, to, caption}]   ảnh khách, thẻ kính giữa màn hình
   price    {from, to, cards:[...]}
   sections do am-thanh.py ghi
 Mốc giây có thể viết theo lời đọc: "sala+1.5", "len.2-0.3".
@@ -53,11 +54,15 @@ canvas#gl{position:absolute;inset:0}
 .card.vang b{font-size:104px;line-height:124px;color:#ffd98a}
 #sub{position:absolute;left:60px;right:60px;top:1470px;text-align:center;font-weight:800;font-size:46px;line-height:60px;text-wrap:balance;text-shadow:0 0 10px rgba(0,0,0,.9),0 3px 6px rgba(0,0,0,.9)}
 #src{position:absolute;left:0;right:0;top:1862px;text-align:center;font-weight:600;font-size:17px;white-space:nowrap;color:rgba(255,255,255,.62)}
+.photo{position:absolute;left:90px;top:520px;width:900px;border-radius:18px;overflow:hidden;border:2px solid #57d6cb;background:#06141e;box-shadow:0 18px 50px rgba(0,0,0,.55)}
+.photo.vang{border-color:#ffc861}
+.photo div{width:100%;height:680px;overflow:hidden}.photo img{width:100%;height:100%;object-fit:cover;display:block;will-change:transform}
+.photo p{font-weight:600;font-size:34px;line-height:46px;padding:16px 26px 20px;text-align:center;color:#e8fbf8}
 #chip{position:absolute;top:112px;left:50%;transform:translateX(-50%);font-weight:600;font-size:27px;padding:7px 22px;border-radius:30px;background:rgba(6,20,30,.55);border:1.5px solid rgba(255,255,255,.35)}
 </style></head><body>
 <canvas id="gl" width="1080" height="1920"></canvas><canvas id="bloom" width="270" height="480" style="position:absolute;inset:0;width:1080px;height:1920px;mix-blend-mode:screen;pointer-events:none"></canvas>
 <div class="full" id="vig"></div><div class="full" id="shade"></div>
-<div class="full" id="pins"></div><div class="full" id="cards"></div><div class="full" id="heads"></div>
+<div class="full" id="pins"></div><div class="full" id="cards"></div><div class="full" id="photos"></div><div class="full" id="heads"></div>
 <div id="chip"></div><div id="sub"></div><div id="src"></div>
 <script>window.READY = false</script>
 <script type="module">
@@ -257,15 +262,16 @@ function plane(x0, n0, w, h, canvas, order, transparent) {
   m.rotation.x = -Math.PI / 2; m.position.set(x0 + w / 2, 0, -(n0 + h / 2)); m.renderOrder = order; m.receiveShadow = order > -20; m.material.emissive.set(0xffffff); m.material.emissiveMap = glowMap(x0, n0, w, h, 2048, w > 9000); m.material.userData.k = w < 1000 ? .5 : .13; lampGlow.push(m.material); S.add(m); return m
 }
 { // ảnh vệ tinh toàn vùng, sông phủ màu ngọc
-  const c = document.createElement('canvas'); c.width = 8192; c.height = Math.round(8192 * satImg.height / satImg.width); const g = c.getContext('2d')
+  // canvas 4096, không lên 8192: SwiftShader (render không GPU) cho ra nền đen
+  const c = document.createElement('canvas'); c.width = 4096; c.height = Math.round(4096 * satImg.height / satImg.width); const g = c.getContext('2d')
   g.imageSmoothingQuality = 'high'; g.filter = 'saturate(.62) contrast(1.05) brightness(.5)'; g.drawImage(satImg, 0, 0, c.width, c.height); g.filter = 'none'
   const k = c.width / (bx1 - bx0); g.fillStyle = 'rgba(16,110,116,.72)'; g.strokeStyle = 'rgba(80,220,210,.35)'; g.lineWidth = 3
   for (const p of C.water) { g.beginPath(); for (const r of p) { r.forEach((q, i) => g[i ? 'lineTo' : 'moveTo']((q[0] - bx0) * k, (bn1 - q[1]) * k)); g.closePath() } g.fill('evenodd'); g.stroke() }
   const far = new T.Mesh(new T.CircleGeometry(32000, 48), new T.MeshLambertMaterial({ color: 0x4d5648, depthWrite: false, depthTest: false })); far.rotation.x = -Math.PI / 2; far.renderOrder = -40; far.layers.enable(1); S.add(far)
   plane(bx0, bn0, bx1 - bx0, bn1 - bn0, c, -30)
 }
-const mid = plane(-1750, -1750, 3500, 3500, ground(-1750, -1750, 3500, 8192, 0), -19, true)
-plane(SX - 420, SN - 420, 840, 840, ground(SX - 420, SN - 420, 840, 8192, 1), -18, true)
+const mid = plane(-1750, -1750, 3500, 3500, ground(-1750, -1750, 3500, 4096, 0), -19, true)
+plane(SX - 420, SN - 420, 840, 840, ground(SX - 420, SN - 420, 840, 4096, 1), -18, true)
 
 // ---------- nhà cửa ----------
 const lit = []
@@ -370,8 +376,8 @@ const wall = (g, m, L, W, r, y, h, bay, x = 0, u0 = 0) => {
 }
 const box = (g, m, sx, sy, sz, x, y, z) => { const q = new T.Mesh(new T.BoxGeometry(sx, sy, sz), m); q.position.set(x, y + sy / 2, z); q.castShadow = q.receiveShadow = true; g.add(q); return q }
 const inst = (g, m, sx, sy, sz, pts) => { const q = new T.InstancedMesh(new T.BoxGeometry(sx, sy, sz), m, pts.length); pts.forEach((p, i) => q.setMatrixAt(i, M4.makeTranslation(p[0], p[1] + sy / 2, p[2]))); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; g.add(q); return q }
-const L0 = SPEC.site.len, W0 = SPEC.site.wid, PF = 4.4, NP = 3, NT = 7, TF = 3.7, ED = 5
-const TL = L0 * .43, TW = W0 * .76, TX = [-L0 * .255, L0 * .255]
+const L0 = SPEC.site.len, W0 = SPEC.site.wid, PF = 4.4, NP = 3, NT = Math.max(1, Math.round(SPEC.build.floors || 7)), TF = 3.7, ED = 5
+const NTW = Math.min(4, Math.max(1, Math.round(SPEC.build.towers || 2))), TL = L0 * .86 / NTW, TW = W0 * .76, TX = Array.from({ length: NTW }, (_, k) => (k - (NTW - 1) / 2) * TL * 1.186)
 const parts = []  // {g, y, k: thứ tự mọc, lift: hệ số nhấc}
 const add = (y, k, lift) => { const g = new T.Group(); site.add(g); parts.push({ g, y, k, lift }); return g }
 const ring = (g, m, L, W, r, y, h, t, x = 0) => { const o = rr(L, W, r); o.holes.push(rr(L - 2 * t, W - 2 * t, Math.max(.1, r - t))); const q = new T.Mesh(new T.ExtrudeGeometry(o, { depth: h, bevelEnabled: false, curveSegments: 10 }), m); q.rotation.x = -Math.PI / 2; q.position.set(x, y, 0); q.castShadow = q.receiveShadow = true; g.add(q); return q }
@@ -405,7 +411,7 @@ TX.forEach((x, k) => {
   const b = add(NP * PF, NP + 1, 0) // tầng lùi: cột đỡ và sảnh kính
   along(b, colS, TL - 3, TW - 3, 7.6, 0, 7.6, .9, ED, .9, x); wall(b, glassE, TL - 14, TW - 8, 5, .15, ED - .2, 3, x, k * 60); b.userData.col = 1
   for (let f = 0; f < NT; f++) {
-    const g = add(NP * PF + ED + f * TF, NP + 2 + f + k * .5, 1), sg = k ? -1 : 1, corner = (px) => Math.abs(px) > 30.5
+    const g = add(NP * PF + ED + f * TF, NP + 2 + f + k * .5, 1), sg = k % 2 ? -1 : 1, corner = (px) => Math.abs(px) > 30.5
     slab(g, stone, TL, TW, 9, 0, .34, x); ring(g, bronze, TL + .16, TW + .16, 9.08, .34, .09, .3, x)
     wall(g, glassT, TL - 3.8, TW - 3.8, 7.1, .34, TF - .34, 2.6, x, f * 26 * 7 + k * 520)
     for (const [c, w] of GA) { wall(g, glassA, w, TW - .5, .15, .43, TF - .43, 2.6, x + c * sg, f * 26 * 5 + c * 100 + 9100); const fn = []; for (let q = 0; q <= w + .01; q += 2.6) for (const z of [-1, 1]) fn.push([x + c * sg - w / 2 + q, .34, z * (TW / 2 - .12)]); inst(g, bronze, .16, TF - .3, .5, fn) }
@@ -460,12 +466,14 @@ const clouds = []
 }
 
 // ---------- chữ ----------
+const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const $ = (id) => document.getElementById(id), el = (p, c, h = '') => { const d = document.createElement('div'); d.className = c; d.innerHTML = h; p.append(d); return d }
 $('chip').textContent = SPEC.chip || ''; $('chip').style.display = SPEC.chip ? '' : 'none'; $('src').textContent = SPEC.source || ''
-const heads = SPEC.heads.map((h) => ({ ...h, d: el($('heads'), 'head'), ls: h.lines })).map((h) => { if (h.top) h.d.style.top = h.top + 'px'; h.ls = h.ls.map((l) => ({ ...l, d: el(h.d, `${l.kind} ${l.tone || ''}`, l.kind === 'to' ? `<span>${l.text}</span>` : l.text) })); return h })
+const heads = SPEC.heads.map((h) => ({ ...h, d: el($('heads'), 'head'), ls: h.lines })).map((h) => { if (h.top) h.d.style.top = h.top + 'px'; h.ls = h.ls.map((l) => ({ ...l, d: el(h.d, `${l.kind} ${l.tone || ''}`, l.kind === 'to' ? `<span>${esc(l.text)}</span>` : esc(l.text)) })); return h })
 heads.forEach((h) => h.ls.forEach((l) => { const w = l.d.firstElementChild?.offsetWidth || 0; if (w > 960) l.d.style.fontSize = 128 * 960 / w + 'px' }))
-const pins = SPEC.pins.map((p) => ({ ...p, d: el($('pins'), 'pin ' + (p.tone || ''), `<i></i><u></u><div class="box">${p.top ? `<small>${p.top}</small>` : ''}<b>${p.main}</b></div>`) }))
-const cards = (SPEC.price?.cards || []).map((c) => { const d = el($('cards'), 'card ' + (c.tone || ''), `<small>${c.top}</small><b></b>${c.bot ? `<small style="margin:0">${c.bot}</small>` : ''}`); Object.assign(d.style, { left: c.box[0] + 'px', top: c.box[1] + 'px', width: c.box[2] + 'px', height: c.box[3] + 'px' }); return { ...c, d, b: d.querySelector('b') } })
+const pins = SPEC.pins.map((p) => ({ ...p, d: el($('pins'), 'pin ' + (p.tone || ''), `<i></i><u></u><div class="box">${p.top ? `<small>${esc(p.top)}</small>` : ''}<b>${esc(p.main)}</b></div>`) }))
+const cards = (SPEC.price?.cards || []).map((c) => { const d = el($('cards'), 'card ' + (c.tone || ''), `<small>${esc(c.top)}</small><b></b>${c.bot ? `<small style="margin:0">${esc(c.bot)}</small>` : ''}`); Object.assign(d.style, { left: c.box[0] + 'px', top: c.box[1] + 'px', width: c.box[2] + 'px', height: c.box[3] + 'px' }); return { ...c, d, b: d.querySelector('b') } })
+const photos = (SPEC.photos || []).map((q) => { const d = el($('photos'), 'photo ' + (q.tone || ''), `<div><img src="${esc(q.img)}"></div>${q.caption ? `<p>${esc(q.caption)}</p>` : ''}`); return { ...q, d, im: d.querySelector('img') } })
 const subs = SPEC.sections.flatMap((s) => s.lines.flatMap((l) => {
   const w = l.text.split(' '), o = []; let k0 = 0
   const cut = (i, j) => { const n = j - i; if (n > 1 && (n > 11 || w.slice(i, j).join(' ').length > 54)) { const m = i + Math.ceil(n / 2); cut(i, m); cut(m, j) } else o.push([i, w.slice(i, j).join(' ')]) }
@@ -534,14 +542,19 @@ window.seek = (t) => {
   for (const h of heads) { const o = io(t, h.from, h.to, .15, .3); any = Math.max(any, o); h.d.style.display = o > 0 ? '' : 'none'; h.d.style.opacity = o; for (const l of h.ls) { const a = (t - (l.at ?? h.from)) / .42, e = out(a); l.d.style.opacity = cl(a * 1.6); l.d.style.transform = l.kind === 'to' ? `scale(${.7 + .3 * back(a)})` : `translateY(${(1 - e) * 34}px)`; l.d.style.filter = a < 1 ? `blur(${(1 - e) * 9}px)` : 'none' } }
   $('shade').style.opacity = .45 + .55 * any
   const v = new T.Vector3()
+  let clash = 0 // nhãn pin chạy lên đầu khung thì chip mờ đi, không đè nhau
   for (const p of pins) {
     const o = io(t, p.from, p.to, .3, .3); p.d.style.display = o > 0 ? '' : 'none'; if (!o) continue
     if (p.local) { v.set(p.local[0], p.local[1] + (p.lift || 0) * lf, p.local[2]); site.localToWorld(v) } else v.set(p.at[0], p.at[1], -p.at[2]); v.project(cam)
     const s = back((t - p.from) / .45), hgt = (p.stem || 70) * s; if (v.z > 1) { p.d.style.display = 'none'; continue }
     p.d.style.opacity = o; p.d.style.transform = `translate(${((v.x + 1) * 540).toFixed(1)}px,${((1 - v.y) * 960).toFixed(1)}px)`
-    p.d.children[0].style.cssText = `height:${hgt}px;top:${-hgt}px`; p.d.children[2].style.cssText = `top:${-hgt}px;left:${p.dx || 0}px;transform:translate(-50%,-100%) scale(${s});transform-origin:50% 100%`
+    const py = (1 - v.y) * 960 - hgt; if (py > 100 && py < 250 && Math.abs((v.x + 1) * 540 - 540) < 380) clash = Math.max(clash, o)
+    const hide = any > 0 && py > 205 && py < 540 ? any : 0 // nhãn rơi vào vùng tiêu đề thì ẩn nhãn, giữ chấm và cọc
+    p.d.children[0].style.cssText = `height:${hgt}px;top:${-hgt}px`; p.d.children[2].style.cssText = `top:${-hgt}px;left:${p.dx || 0}px;transform:translate(-50%,-100%) scale(${s});transform-origin:50% 100%;opacity:${1 - hide}`
   }
+  $('chip').style.opacity = 1 - clash
   for (const c of cards) { const a = (t - c.from) / .5, o = io(t, c.from, SPEC.price.to, .3, .3); c.d.style.display = o > 0 ? '' : 'none'; c.d.style.opacity = o; c.d.style.transform = `translateY(${(1 - out(a)) * 50}px) scale(${.85 + .15 * back(a)})`; const x = c.num ? (c.num * (c.count ? out((t - c.from) / c.count) : 1)) : 0; c.b.textContent = c.num ? (c.pre || '') + x.toFixed(c.dec || 0).replace('.', ',') + (c.suf || '') : c.main }
+  for (const q of photos) { const o = io(t, q.from, q.to, .4, .4); q.d.style.display = o > 0 ? '' : 'none'; if (!o) continue; const a = cl((t - q.from) / Math.max(.5, q.to - q.from)); q.d.style.opacity = o; q.d.style.transform = `translateY(${(1 - out((t - q.from) / .5)) * 60}px)`; q.im.style.transform = `scale(${1.04 + .1 * a}) translateX(${(a - .5) * -24}px)` }
   const s = subs.find((q) => t >= q.from - .04 && t < q.to); $('sub').textContent = s ? s.text : ''
 }
 seek(0)

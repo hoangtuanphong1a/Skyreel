@@ -1,3 +1,4 @@
+// spec: tam; nơi có tháp rất cao thì thêm xa (khoảng cách máy lúc đầu), nhinCao (độ cao điểm nhìn), caoNha (hệ số kéo cao nhà).
 // Bản đồ mạ vàng: vàng lỏng chảy theo phố trên nền đá đen, kết lại thành một bức tranh có khung.
 import { T, SPEC, $, el, C, nha, khoiNha, nuocCanvas, ROADS, RW, duong, canvas, khung3D, phongSang, nang, mayQuay, curve, cl, mix, ease, out, seed, texCanvas, COM, V, chu } from './chung.js'
 const { R, S, cam } = khung3D({ fov: 34, tone: T.ACESFilmicToneMapping }), [CX, CN] = SPEC.tam, WX = 3300, WN = 5600, box = [CX - WX / 2, CN - WN / 2, CX + WX / 2, CN + WN / 2]
@@ -30,7 +31,7 @@ vec2 so=vec2(vn(pm*.02+uT*.5)-.5,vn(pm*.023-uT*.4+5.)-.5)*.055*rd.g*(1.-vang);ve
 const m0 = new T.Mesh(new T.PlaneGeometry(WX, WN).rotateX(-Math.PI / 2), dat); m0.receiveShadow = true; S.add(m0)
 // nhà: thấp là sơn mài đen viền vàng, cao là khối vàng
 const list = nha(box, 70); for (const q of list) { q.ring = q.ring.map(([x, n]) => [x - CX, n - CN]); q.x -= CX; q.n -= CN }
-const den = new T.Color('#0d0c0e'), vang = new T.Color(1, .62, .22), cao = (q) => q.h > 38 ? q.h * 1.35 : q.h * 1.15, la = (q) => q.h > 38
+const den = new T.Color('#0d0c0e'), vang = new T.Color(1, .62, .22), cao = (q) => q.h * (q.h > 38 ? SPEC.caoNha || 1.35 : 1.15), la = (q) => q.h > 38
 const GR = 'attribute vec4 aC;varying vec3 vK;' + F.replace('uniform sampler2D tR;', '') + 'float moc(){float x=clamp((uF-lan(vec2(aC.x,-aC.y))-160.-aC.w*160.)/420.,0.,1.)-1.;return max(0.,1.+2.5*x*x*x+1.5*x*x);}'
 const G = khoiNha(list, { cao, mau: (q) => la(q) ? [vang, vang] : [den, den] }), nm = new T.MeshPhysicalMaterial({ vertexColors: true, roughness: .32, metalness: 1, clearcoat: .12, clearcoatRoughness: .3 })
 const moc = (s) => { Object.assign(s.uniforms, U); s.vertexShader = GR + '\n' + s.vertexShader.replace('#include <begin_vertex>', 'float gg=moc();vec3 transformed=position;transformed.y=position.y*gg-(gg<.01?6.:0.);vK=vec3(uv.x,position.y,aC.z);') }
@@ -46,7 +47,7 @@ el('div', 'full', $('phu')).style.background = 'linear-gradient(180deg,rgba(5,5,
 const kh2 = el('div', 'full', $('phu')); kh2.innerHTML = '<svg width="1080" height="1920" fill="none" stroke="url(#v)"><defs><linearGradient id="v" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe3a4"/><stop offset=".35" stop-color="#b98232"/><stop offset=".6" stop-color="#ffe9b0"/><stop offset="1" stop-color="#a8712a"/></linearGradient></defs><path pathLength="1" stroke-width="7" d="M540 56H1024V1800H56V56Z"/><path pathLength="1" stroke-width="2.5" d="M540 76H1004V1780H76V76Z"/></svg>'
 const net = [...kh2.querySelectorAll('path')]; net.forEach((p) => { p.style.strokeDasharray = 1 })
 document.body.style.setProperty('--chu', '#f1d596'); for (const e of document.querySelectorAll('.to')) e.style.cssText += 'background:linear-gradient(100deg,#c98f3c,#ffeab4 38%,#d9a24c 60%,#fff0c4 82%,#b87d30);-webkit-background-clip:text;color:transparent;padding:0 12px'
-const kd = curve([[0, 1150], [2.2, 1900], [4.6, 4700], [6, 4950]]), kp = curve([[0, 15], [2, 26], [4.7, 74], [6, 78]]), ka = curve([[0, -38], [2.4, -16], [4.8, 0], [6, 0]]), kz = curve([[0, 120], [4.6, 40], [6, 40]]), kf = curve([[0, 260], [1.4, 1100], [4.2, 3400], [6, 4200]])
+const kd = curve([[0, SPEC.xa || 1150], [2.2, SPEC.xa ? SPEC.xa * 1.25 : 1900], [4.6, 4700], [6, 4950]]), kp = curve([[0, 15], [2, 26], [4.7, 74], [6, 78]]), ka = curve([[0, -38], [2.4, -16], [4.8, 0], [6, 0]]), kz = curve([[0, SPEC.nhinCao || 120], [4.6, 40], [6, 40]]), kf = curve([[0, 260], [1.4, 1100], [4.2, 3400], [6, 4200]])
 window.seek = (t) => {
   U.uF.value = kf(t); U.uT.value = t; U.uL.value = mix(-2600, 3000, ease((t - 3.1) / 2.7)); L2.position.set(mix(-1500, 1700, ease((t - 2.8) / 3)), 500, mix(-900, 900, ease((t - 2.8) / 3))); L2.intensity = 2600 * ease((t - 2.6) / .8)
   mayQuay(cam, [mix(80, 0, ease(t / 4)), 20, kz(t)], kd(t), kp(t), ka(t)); R.render(S, cam)

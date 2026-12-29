@@ -4,7 +4,8 @@
  */
 import { api, apiBlob, apiForm } from './http'
 
-export type JobStatus = 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED'
+/** REVIEW: skill bản đồ 3D đã có ảnh tĩnh và giọng, chờ khách duyệt rồi mới render. */
+export type JobStatus = 'QUEUED' | 'RUNNING' | 'REVIEW' | 'DONE' | 'FAILED'
 
 export interface VideoJob {
   id: string
@@ -18,6 +19,9 @@ export interface VideoJob {
   spec: Record<string, unknown> | null
   images: { name: string }[]
   hasVideo: boolean
+  /** tên ảnh tĩnh chờ duyệt (vd. "012.50.jpg" là giây 12,5); rỗng với skill căn hộ */
+  stills: string[]
+  hasVoice: boolean
   createdAt: string
   updatedAt: string
 }
@@ -63,4 +67,24 @@ export async function inputUrl(id: string, path: string): Promise<string> {
   return URL.createObjectURL(await apiBlob(`/video-jobs/${encodeURIComponent(id)}/input/${encodeURIComponent(name)}`))
 }
 
-export const isWorking = (s: JobStatus) => s === 'QUEUED' || s === 'RUNNING'
+/** Ảnh khách đã gửi, tải lại thành File để soạn job mới ("Sửa prompt"). */
+export async function inputFile(id: string, path: string): Promise<File> {
+  const name = path.replace(/^input\//, '') // server lưu "input/01.jpg", route tự thêm "input/"
+  const blob = await apiBlob(`/video-jobs/${encodeURIComponent(id)}/input/${encodeURIComponent(name)}`)
+  return new File([blob], name, { type: blob.type || 'image/jpeg' })
+}
+
+/** Khách duyệt ảnh tĩnh và giọng: server đưa job vào hàng đợi render. */
+export const approveJob = (id: string) => api<VideoJob>(`/video-jobs/${encodeURIComponent(id)}/approve`, { method: 'POST' })
+
+/** URL tạm (blob:) của một ảnh tĩnh chờ duyệt; route cần đăng nhập nên không dùng URL thẳng. */
+export async function stillUrl(id: string, name: string): Promise<string> {
+  return URL.createObjectURL(await apiBlob(`/video-jobs/${encodeURIComponent(id)}/still/${encodeURIComponent(name)}`))
+}
+
+/** URL tạm (blob:) của lời đọc để nghe thử trước khi duyệt. */
+export async function voiceUrl(id: string): Promise<string> {
+  return URL.createObjectURL(await apiBlob(`/video-jobs/${encodeURIComponent(id)}/voice`))
+}
+
+export const isWorking =(s: JobStatus) => s === 'QUEUED' || s === 'RUNNING'

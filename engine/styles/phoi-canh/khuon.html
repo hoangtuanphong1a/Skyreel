@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#dfe7ee}</style><canvas id="c"></canvas><script type="module">
+import * as THREE from './vendor/three.module.js'
+import { dungCanHo, P, CAO } from './can-ho.js'
+import { GOC } from './goc-may.js'
+window.READY = false
+const c = document.getElementById('c'), r = new THREE.WebGLRenderer({ canvas: c, antialias: !location.search.includes('ma'), preserveDrawingBuffer: true }); r.setSize(1280, 704); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05
+const s = new THREE.Scene(), h = dungCanHo(); s.add(h.G); const hemi = new THREE.HemisphereLight('#ffffff', '#cbbfae', 1.7); s.add(hemi)
+const sun = new THREE.DirectionalLight('#ffe9cf', 2.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 }); s.add(sun, sun.target); sun.target.position.set(4, 0, 5)
+window.chup = (ten, che = 'xong') => { const g = GOC[ten], cam = new THREE.PerspectiveCamera(g.fov, 1280 / 704, .05, 80); cam.position.set(...g.mat); cam.lookAt(...g.nhin); const trong = ten !== 'tong'; h.tran.visible = trong; h.do.visible = che === 'xong'; h.tuong.visible = h.kinh.visible = che !== 'san'; h.cua.visible = che === 'xong'; if (che === 'tho') h.kinh.visible = false
+  hemi.intensity = trong ? 2.3 : 1.6; s.background = new THREE.Color(trong ? '#cfe0ee' : '#e9e6e1'); sun.position.set(...(g.nang || [14, 12, 1])); sun.castShadow = !trong || !!g.nang; r.render(s, cam); return c.toDataURL('image/jpeg', .95) }
+// bản đồ mã: mỗi mặt tường, sàn một màu phẳng (che = 'ma'), đồ đạc màu trắng trên nền đen (che = 'do')
+const maMat = (n) => new THREE.ShaderMaterial({ uniforms: { n: { value: n } }, vertexShader: 'varying vec3 N;void main(){N=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float n;varying vec3 N;void main(){vec3 a=abs(N);float k=a.y>.6?0.:a.x>.6?1.:a.z>.6?2.:3.;gl_FragColor=vec4(floor(n/16.)*16./255.,mod(n,16.)*16./255.,(k*60.+40.)/255.,1.);}' })
+window.maSo = (ten, che) => { const g = GOC[ten], cam = new THREE.PerspectiveCamera(g.fov, 1280 / 704, .05, 80); cam.position.set(...g.mat); cam.lookAt(...g.nhin); const cu = []; let i = 1
+  h.tran.visible = ten !== 'tong'; h.tuong.visible = h.cua.visible = che !== 'mat'; h.kinh.visible = che !== 'ma' && che !== 'mat'; h.do.visible = che === 'do' || che[0] === 't'; h.do.children.forEach((p) => { p.visible = (che !== 'tm' || p.name.startsWith('tham')) && !(ten === 'khach' && p.name === 'ban-cong') })
+  h.G.traverse((o) => { if (!o.isMesh) return; cu.push([o, o.material, o.visible]); if (o.material.transparent) { o.visible = false; return } let d = 0; o.traverseAncestors((p) => { if (p === h.do) d = d || '#ffffff'; if (che[0] === 't' && p.parent === h.do) d = p.name.startsWith('tham') ? '#ffffff' : '#000000'; if (p === h.kinh) d = '#00ff00' }); o.material = che === 'do' || che[0] === 't' ? new THREE.MeshBasicMaterial({ color: d || '#000000' }) : maMat(i++) })
+  const bg = s.background; s.background = new THREE.Color(0); r.toneMapping = THREE.NoToneMapping; r.render(s, cam); const u = c.toDataURL('image/png'); r.toneMapping = THREE.ACESFilmicToneMapping; s.background = bg; h.do.children.forEach((p) => { p.visible = true }); for (const [o, m, v] of cu) { o.material = m; o.visible = v } return u }
+window.READY = true
+</script>

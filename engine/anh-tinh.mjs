@@ -29,7 +29,7 @@ const files = []
 try {
   const page = await browser.newPage()
   page.on('console', (m) => /error/i.test(m.text()) && console.log(m.text().slice(0, 1500))); page.on('pageerror', (e) => console.log('error', e.message))
-  await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 })
+  await page.setViewport({ width: spec.w || 1080, height: spec.h || 1920, deviceScaleFactor: 1 })
   await page.evaluateOnNewDocument((s) => { window.SPEC = s }, resolveAssets(spec, dirname(specPath)))
   await page.goto(pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), 'styles', spec.style || 'can-ho', 'compose.html')).href, { waitUntil: 'networkidle0', timeout: 200000 })
   await page.evaluate(() => document.fonts.ready)

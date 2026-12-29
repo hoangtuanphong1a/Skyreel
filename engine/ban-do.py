@@ -15,7 +15,7 @@ Nguồn: Overture Maps (nhà, đường, sông, từ OpenStreetMap và nguồn k
 Video phải ghi: "Contains modified Copernicus Sentinel data <năm ảnh> · © OpenStreetMap contributors, Overture Maps".
 Tuyến đường tìm theo hình học, KHÔNG xét đường một chiều: chỉ dùng để nói "khoảng", không dùng để dẫn đường.
 """
-import json, math, os, random, re, sys, tempfile
+import json, math, os, random, re, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import networkx as nx, numpy as np, pyarrow.compute as pc, pyarrow.dataset as ds, pyarrow.fs as fs, rasterio, requests, shapely
@@ -29,6 +29,7 @@ from shapely.ops import unary_union
 
 OV = "overturemaps-us-west-2"
 S2 = "https://sentinel-cogs.s3.us-west-2.amazonaws.com/"
+STAC = "https://earth-search.aws.element84.com/v1/search"
 WIDTH = {"motorway": 16, "trunk": 13, "primary": 13, "secondary": 12, "tertiary": 11, "residential": 8, "unclassified": 8, "living_street": 7, "service": 5}
 
 
@@ -56,22 +57,41 @@ def satellite(cfg, B, W, H):
             for i in range(3): reproject(rasterio.band(d, i + 1), o[i], dst_transform=from_bounds(*B, W, H), dst_crs="EPSG:4326", resampling=Resampling.cubic_spline)
         return o
     if cfg.get("file"): return read(cfg["file"])
-    keys = []
-    for y in cfg["nam"]:
-        for m in cfg["thang"]: keys += re.findall(r"[^<>]*/S2[^<>/]*\.json", requests.get(f"{S2}?list-type=2&prefix=sentinel-s2-l2a-cogs/{cfg['o']}/{y}/{m}/&max-keys=1000", timeout=30).text)
+    found = stac(cfg, B)  # (mây, id, thư mục ảnh)
+    if found is None:  # không gọi được STAC: liệt kê theo ô như cũ
+        keys = []  # "o" có thể là danh sách ô ứng viên khi vùng nằm gần mép ô
+        for o in (cfg["o"] if isinstance(cfg["o"], list) else [cfg["o"]]):
+            for y in cfg["nam"]:
+                for m in cfg["thang"]: keys += re.findall(r"[^<>]*/S2[^<>/]*\.json", requests.get(f"{S2}?list-type=2&prefix=sentinel-s2-l2a-cogs/{o}/{y}/{m}/&max-keys=1000", timeout=30).text)
 
-    def cloud(k):
-        try: return requests.get(S2 + k, timeout=20).json()["properties"].get("eo:cloud_cover", 100), k
-        except Exception: return 999, k
-    with ThreadPoolExecutor(12) as p: best = sorted(p.map(cloud, keys))[:5]
-    for c, k in best:  # ảnh ít mây nhất mà phủ đủ vùng
-        t = Path(tempfile.mkdtemp()) / "a.tif"
-        with requests.get(S2 + k.rsplit("/", 1)[0] + "/TCI.tif", stream=True, timeout=60) as r, open(t, "wb") as f:
-            r.raise_for_status()
-            for b in r.iter_content(1 << 20): f.write(b)
-        o = read(t); t.unlink(); miss = float((o.sum(0) == 0).mean()); print("ảnh", k.split("/")[-2], f"mây {c:.1f}%, thiếu {miss:.0%}")
+        def cloud(k):
+            try: return requests.get(S2 + k, timeout=20).json()["properties"].get("eo:cloud_cover", 100), k.split("/")[-2], S2 + k.rsplit("/", 1)[0]
+            except Exception: return 999, k.split("/")[-2], S2 + k.rsplit("/", 1)[0]
+        with ThreadPoolExecutor(12) as p: found = sorted(p.map(cloud, keys))
+    for c, name, base in found[:8]:  # ảnh ít mây nhất mà phủ đủ vùng; đọc thẳng phần cần từ COG, không tải cả file
+        o = read("/vsicurl/" + base + "/TCI.tif"); miss = float((o.sum(0) == 0).mean()); print("ảnh", name, f"mây {c:.1f}%, thiếu {miss:.0%}", flush=True)
         if miss < .01: return o
     raise SystemExit("Không có ảnh nào phủ đủ vùng, thử thêm tháng hoặc đổi ô ảnh")
+
+
+def stac(cfg, B):
+    """Tìm ảnh Sentinel-2 có khung chứa trọn vùng B qua STAC của kho (không phải đoán tên ô MGRS: vùng sát mép múi
+    hay mép dải vĩ độ nằm trong ô của múi/dải bên cạnh, ví dụ Đà Nẵng ở 48PZC và 49PBT). Trả None nếu không gọi được."""
+    poly = {"type": "Polygon", "coordinates": [[[B[0], B[1]], [B[2], B[1]], [B[2], B[3]], [B[0], B[3]], [B[0], B[1]]]]}
+    out = {}
+    try:
+        for y in cfg["nam"]:
+            for m in cfg["thang"]:
+                end = f"{y + 1}-01-01" if m == 12 else f"{y}-{m + 1:02d}-01"
+                body = {"collections": ["sentinel-2-l2a"], "intersects": poly, "datetime": f"{y}-{m:02d}-01T00:00:00Z/{end}T00:00:00Z", "limit": 100}
+                r = requests.post(STAC, json=body, timeout=30); r.raise_for_status()
+                for f in r.json()["features"]:
+                    bb = f["bbox"]
+                    if bb[0] <= B[0] and bb[1] <= B[1] and bb[2] >= B[2] and bb[3] >= B[3]:
+                        out[f["id"]] = (f["properties"].get("eo:cloud_cover", 100), f["id"], f["assets"]["visual"]["href"].rsplit("/", 1)[0])
+    except Exception as e:
+        print("STAC lỗi, liệt kê theo ô:", e, flush=True); return None
+    return sorted(out.values())
 
 
 def main():
