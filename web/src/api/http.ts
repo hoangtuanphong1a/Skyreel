@@ -3,7 +3,13 @@
  * Access token giữ trong bộ nhớ; refresh token nằm trong cookie httpOnly do server đặt,
  * nên tải lại trang chỉ cần gọi refresh() để lấy access token mới.
  */
+import { DEMO, demoResponse } from './demo'
+
 const BASE: string = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api/v1'
+
+/** fetch tới server; bản demo (VITE_DEMO=1) trả lời ngay trên trình duyệt. */
+const net = (path: string, init: RequestInit): Promise<Response> =>
+  DEMO ? Promise.resolve(demoResponse(path, init.method ?? 'GET')) : fetch(BASE + path, init)
 
 let token: string | null = null
 export const setToken = (t: string | null) => { token = t }
@@ -31,7 +37,7 @@ async function send(path: string, method: string, body: unknown): Promise<Respon
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
-  return fetch(BASE + path, { method, headers, credentials: 'include', body: body === undefined ? undefined : JSON.stringify(body) })
+  return net(path, { method, headers, credentials: 'include', body: body === undefined ? undefined : JSON.stringify(body) })
 }
 
 let refreshing: Promise<boolean> | null = null
@@ -88,7 +94,7 @@ export async function apiPage<T>(path: string, opts: ApiOptions = {}): Promise<{
 
 /** Gửi multipart (ảnh + trường chữ). Không đặt Content-Type để trình duyệt tự thêm boundary. */
 export async function apiForm<T>(path: string, form: FormData): Promise<T> {
-  const go = () => fetch(BASE + path, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: 'include', body: form })
+  const go = () => net(path, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: 'include', body: form })
   let res: Response
   try {
     res = await go()
@@ -111,7 +117,7 @@ export async function apiBlob(path: string): Promise<Blob> {
 
 /** Như apiForm() nhưng phản hồi thành công là tệp nhị phân (vd. ảnh PNG); lỗi vẫn đọc từ JSON. */
 export async function apiFormBlob(path: string, form: FormData): Promise<Blob> {
-  const go = () => fetch(BASE + path, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: 'include', body: form })
+  const go = () => net(path, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: 'include', body: form })
   let res: Response
   try {
     res = await go()
