@@ -107,6 +107,21 @@ export async function apiForm<T>(path: string, form: FormData): Promise<T> {
   return (json as Envelope<T>).data
 }
 
+/** PUT nguyên một tệp (vd. video vừa render trên máy khách), không bọc multipart. */
+export async function apiPutBlob<T>(path: string, blob: Blob): Promise<T> {
+  const go = () => net(path, { method: 'PUT', headers: { 'Content-Type': blob.type || 'application/octet-stream', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, credentials: 'include', body: blob })
+  let res: Response
+  try {
+    res = await go()
+    if (res.status === 401 && token && (await refresh())) res = await go()
+  } catch {
+    throw new ApiError(messageOf(null, 0), 0)
+  }
+  const json = (await res.json().catch(() => null)) as Envelope<T> | null
+  if (!res.ok) throw new ApiError(messageOf(json, res.status), res.status)
+  return (json as Envelope<T>).data
+}
+
 /** Tải tệp cần đăng nhập (video, ảnh) thành Blob: thẻ <video src> không gửi được header Authorization. */
 export async function apiBlob(path: string): Promise<Blob> {
   let res = await send(path, 'GET', undefined)

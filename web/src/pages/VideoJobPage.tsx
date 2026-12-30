@@ -1,11 +1,12 @@
-import { ArrowLeft, CheckCircle, DownloadSimple, FilmSlate, PaperPlaneRight, PencilSimple, WarningCircle } from '@phosphor-icons/react'
-import { useEffect, useState } from 'react'
+import { ArrowLeft, CheckCircle, CloudArrowUp, DownloadSimple, FilmSlate, PaperPlaneRight, PencilSimple, WarningCircle, X } from '@phosphor-icons/react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError } from '../api/http'
-import { agentEdit, approveJob, getJob, isWorking, jobStatus, stillUrl, videoUrl, voiceUrl, type VideoJob } from '../api/videoJobs'
+import { agentEdit, approveJob, getJob, isWorking, jobStatus, stillUrl, uploadVideo, videoUrl, voiceUrl, type VideoJob } from '../api/videoJobs'
 import { RoomBoxes } from '../components/RoomBoxes'
 import { useT } from '../i18n'
 import { cx } from '../lib/format'
+import { canRender, renderMap, type Capability } from '../lib/renderMap'
 import { Button } from '../ui/Button'
 import { Skeleton } from '../ui/Skeleton'
 
@@ -13,7 +14,8 @@ const revoke = (u: string) => URL.revokeObjectURL?.(u)
 
 /**
  * Trang một video: tiến độ thật từ server, phát + tải MP4, nhờ agent sửa (khi server bật).
- * Skill bản đồ 3D dừng ở REVIEW: khách xem ảnh tĩnh, nghe lời đọc rồi mới duyệt render.
+ * Skill bản đồ 3D dừng ở REVIEW: khách xem ảnh tĩnh, nghe lời đọc rồi mới duyệt.
+ * Duyệt xong thì render ngay trên máy khách bằng card đồ hoạ; máy không đủ điều kiện thì nhờ máy chủ.
  */
 export function VideoJobPage() {
   const { id = '' } = useParams()
@@ -31,6 +33,12 @@ export function VideoJobPage() {
   const [voice, setVoice] = useState<string | null>(null)
   const [pick, setPick] = useState<string | null>(null)
   const [approving, setApproving] = useState(false)
+  // render trên máy khách: pct null = đang nạp cảnh; unsaved = đã render xong nhưng chưa lưu được
+  const [can, setCan] = useState<Capability | null>(null)
+  const [here, setHere] = useState<{ phase: 'render' | 'save'; pct: number | null; left: number | null } | null>(null)
+  const [unsaved, setUnsaved] = useState<{ blob: Blob; url: string } | null>(null)
+  const preview = useRef<HTMLCanvasElement>(null)
+  const abort = useRef<AbortController | null>(null)
 
   // hỏi trạng thái định kỳ khi video đang làm
   useEffect(() => {
@@ -90,6 +98,64 @@ export function VideoJobPage() {
     }
   }
 
+  const wantCheck = review && is3d
+  useEffect(() => {
+    if (!wantCheck) return
+    let stop = false
+    canRender().catch(() => 'browser' as const).then((c) => { if (!stop) setCan(c) })
+    return () => { stop = true }
+  }, [wantCheck])
+
+  // rời trang thì dừng render; đang render hoặc chưa lưu mà đóng tab thì trình duyệt hỏi lại
+  useEffect(() => () => abort.current?.abort(), [id])
+  const busy = !!here || !!unsaved
+  useEffect(() => {
+    if (!busy) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [busy])
+  const unsavedUrl = unsaved?.url
+  useEffect(() => () => { if (unsavedUrl) revoke(unsavedUrl) }, [unsavedUrl])
+
+  const save = async (blob: Blob, signal: AbortSignal) => {
+    setNote(''); setHere({ phase: 'save', pct: 100, left: null })
+    try {
+      const done = await uploadVideo(id, blob)
+      if (signal.aborted) return
+      setUnsaved(null); setJob(done)
+    } catch (e) {
+      if (signal.aborted) return
+      setUnsaved((u) => u ?? { blob, url: URL.createObjectURL(blob) })
+      setNote(e instanceof ApiError ? e.message : String(e))
+    }
+  }
+
+  const renderHere = async (ready?: Blob) => {
+    const ctl = new AbortController()
+    abort.current = ctl; setNote(''); setHere({ phase: 'render', pct: null, left: null })
+    try {
+      let t0 = 0
+      const blob = ready ?? await renderMap(id, {
+        signal: ctl.signal,
+        onProgress: (i, n, frame) => {
+          if (ctl.signal.aborted) return
+          t0 ||= performance.now()
+          const cv = preview.current
+          cv?.getContext('2d')?.drawImage(frame, 0, 0, cv.width, cv.height)
+          const spent = performance.now() - t0
+          setHere({ phase: 'render', pct: Math.floor((i / n) * 100), left: spent > 5000 ? (spent / i) * (n - i) / 1000 : null })
+        },
+      })
+      if (!ctl.signal.aborted) await save(blob, ctl.signal)
+    } catch (e) {
+      if (!ctl.signal.aborted) setNote(e instanceof Error ? e.message : String(e))
+    } finally {
+      if (abort.current === ctl) { abort.current = null; setHere(null) }
+    }
+  }
+  const leftText = (s: number) => new Intl.NumberFormat(lang === 'vi' ? 'vi-VN' : 'en-US', { style: 'unit', unit: s < 60 ? 'second' : 'minute', unitDisplay: 'long' }).format(s < 60 ? Math.max(5, Math.ceil(s / 5) * 5) : Math.ceil(s / 60))
+
   // tên ảnh "012.50.jpg" là giây 12,5 của video
   const secOf = (name: string) => parseFloat(name).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US', { maximumFractionDigits: 1 })
   const shown = review && job.stills.length ? (pick && job.stills.includes(pick) ? pick : job.stills[0]) : null
@@ -108,7 +174,7 @@ export function VideoJobPage() {
     }
   }
 
-  const head = !job ? '' : job.status === 'REVIEW' ? t('job.review') : job.status === 'DONE' ? t('job.done') : job.status === 'FAILED' ? t('job.failed') : job.status === 'QUEUED' ? t('job.queued') : t('job.running')
+  const head = !job ? '' : here ? t('job.hereRunning') : job.status === 'REVIEW' ? t('job.review') : job.status === 'DONE' ? t('job.done') : job.status === 'FAILED' ? t('job.failed') : job.status === 'QUEUED' ? t('job.queued') : t('job.running')
 
   return (
     <div className="mx-auto max-w-5xl px-4 pb-24 pt-8 md:px-6">
@@ -120,7 +186,20 @@ export function VideoJobPage() {
         {/* khung dọc 9:16 */}
         <div className="mx-auto w-full max-w-[360px]">
           <div className="relative aspect-[9/16] overflow-hidden rounded-[22px] bg-surface-2 shadow-[inset_0_0_0_1px_var(--border-strong)]">
-            {shown ? (
+            {here ? (
+              <>
+                <canvas ref={preview} width={360} height={640} aria-hidden="true" className="absolute inset-0 h-full w-full" />
+                <div className="absolute inset-x-0 bottom-0 bg-bg/90 p-4 text-fg">
+                  <p className="flex items-baseline justify-between gap-3 text-sm">
+                    <span role="status">{here.phase === 'save' ? t('job.hereSaving') : here.pct === null ? t('job.hereLoading') : here.left === null ? t('job.hereRunning') : t('job.hereLeft', { t: leftText(here.left) })}</span>
+                    {here.phase === 'render' && here.pct !== null && <span className="num font-semibold">{here.pct}%</span>}
+                  </p>
+                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-label={t('job.hereRunning')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={here.pct ?? undefined}>
+                    <div className={cx('h-full rounded-full bg-cyan', (here.pct === null || here.phase === 'save') && 'motion-safe:animate-pulse')} style={{ width: `${here.pct ?? 8}%` }} />
+                  </div>
+                </div>
+              </>
+            ) : shown ? (
               stillSrc[shown]
                 ? <img src={stillSrc[shown]} alt={t('job.stillBig', { s: secOf(shown) })} className="h-full w-full object-cover" />
                 : <Skeleton className="absolute inset-0" />
@@ -150,7 +229,7 @@ export function VideoJobPage() {
           <h1 className="text-2xl font-semibold tracking-tight">{head || <Skeleton className="h-7 w-48" />}</h1>
           {review && job && (
             <div>
-              <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-fg-2">{t('job.reviewHint')}</p>
+              <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-fg-2">{t(here ? 'job.hereKeep' : unsaved ? 'job.hereUnsaved' : 'job.reviewHint')}</p>
               <ul aria-label={t('job.stills')} className="mt-5 grid grid-cols-4 gap-2 sm:grid-cols-6">
                 {job.stills.map((n) => {
                   const on = n === shown
@@ -175,9 +254,26 @@ export function VideoJobPage() {
                 </div>
               )}
               <div className="mt-6 flex flex-wrap gap-2">
-                <Button disabled={approving} onClick={() => void approve()}><CheckCircle size={16} weight="bold" /> {approving ? t('job.approving') : t('job.approve')}</Button>
-                <Button variant="subtle" onClick={() => nav(`/?tu=${encodeURIComponent(id)}`)}><PencilSimple size={16} /> {t('job.editPrompt')}</Button>
+                {here ? (
+                  here.phase === 'render' && <Button variant="subtle" onClick={() => { abort.current?.abort(); abort.current = null; setHere(null) }}><X size={16} /> {t('job.hereCancel')}</Button>
+                ) : unsaved ? (
+                  <>
+                    <Button onClick={() => void renderHere(unsaved.blob)}><CloudArrowUp size={16} weight="bold" /> {t('job.hereRetry')}</Button>
+                    <a href={unsaved.url} download={`skyreel-${id}.mp4`} className="inline-flex h-9 items-center gap-2 rounded-ctl px-3.5 text-sm font-medium text-fg shadow-[inset_0_0_0_1px_var(--border-strong)] transition-colors hover:bg-surface-2">
+                      <DownloadSimple size={16} /> {t('job.download')}
+                    </a>
+                  </>
+                ) : (
+                  <>
+                    {can === 'ok' && <Button disabled={approving} onClick={() => void renderHere()}><CheckCircle size={16} weight="bold" /> {t('job.approveHere')}</Button>}
+                    <Button variant={can === 'ok' ? 'subtle' : 'primary'} disabled={approving || can === null} onClick={() => void approve()}>
+                      {can !== 'ok' && <CheckCircle size={16} weight="bold" />} {approving ? t('job.approving') : can === 'ok' ? t('job.approveServer') : t('job.approve')}
+                    </Button>
+                    <Button variant="subtle" disabled={approving} onClick={() => nav(`/?tu=${encodeURIComponent(id)}`)}><PencilSimple size={16} /> {t('job.editPrompt')}</Button>
+                  </>
+                )}
               </div>
+              {!here && !unsaved && can && <p className="mt-3 max-w-[60ch] text-xs leading-relaxed text-fg-2">{t(can === 'ok' ? 'job.hereHint' : can === 'gpu' ? 'job.noGpu' : 'job.noCodec')}</p>}
               {note && <p role="alert" className="mt-3 text-sm text-danger">{note}</p>}
             </div>
           )}

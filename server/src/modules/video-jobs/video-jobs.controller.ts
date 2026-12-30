@@ -56,6 +56,19 @@ export class VideoJobsController {
     res.sendFile(await this.jobs.fileOf(req.user.id, id, 'output.mp4'));
   }
 
+  @Put(':id/video')
+  @ApiConsumes('video/mp4')
+  @ApiOperation({ summary: 'Nhận MP4 khách đã render trên trình duyệt (skill bản đồ 3D, khi chờ duyệt)' })
+  uploadVideo(@Req() req: AuthRequest, @Param('id') id: string) {
+    return wrap(this.jobs.acceptVideo(req.user.id, id, req));
+  }
+
+  @Get(':id/render/:name')
+  @ApiOperation({ summary: 'Tệp để trình duyệt tự render (spec, bản đồ, tiếng)' })
+  async renderFile(@Req() req: AuthRequest, @Param('id') id: string, @Param('name') name: string, @Res() res: Response) {
+    res.sendFile(await this.jobs.renderFile(req.user.id, id, name));
+  }
+
   @Get(':id/input/:name')
   @ApiOperation({ summary: 'Ảnh khách đã gửi (cho editor)' })
   async image(@Req() req: AuthRequest, @Param('id') id: string, @Param('name') name: string, @Res() res: Response) {

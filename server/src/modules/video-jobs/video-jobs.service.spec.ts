@@ -1,7 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { VideoJobsService } from './video-jobs.service';
 
 const BDS = `Kiểu video: Bản đồ 3D chung cư
@@ -114,5 +115,77 @@ describe('VideoJobsService ban-do-3d', () => {
     prisma.rows.get(v.id).status = 'DONE';
     await expect(s.updateSpec(1, v.id, {} as any)).rejects.toThrow(BadRequestException);
     await expect(s.agentEdit(1, v.id, 'đổi màu')).rejects.toThrow(BadRequestException);
+  });
+});
+
+describe('VideoJobsService: video render trên máy khách', () => {
+  const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(64)]);
+  const good = { codec: 'h264', width: 1080, height: 1920, duration: 46.1 };
+
+  async function inReview() {
+    const x = setup();
+    const v = await x.s.create(1, BDS.replace('; Chỗ lạ', ''), []);
+    const d = x.s.dir(v.id);
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, 'spec.json'), JSON.stringify({ end: 46.11 }));
+    writeFileSync(join(d, 've-tinh.jpg'), 'anh');
+    writeFileSync(join(d, 'loi-doc.json'), '{}');
+    x.prisma.rows.get(v.id).status = 'REVIEW';
+    x.queued.length = 0;
+    x.s.probe = async () => good;
+    return { ...x, id: v.id, d };
+  }
+  const leftovers = (d: string) => readdirSync(d).filter((f) => f.startsWith('tai-len-'));
+
+  it('chỉ đưa ra các tệp cần để render, đúng chủ', async () => {
+    const { s, id, d } = await inReview();
+    expect(await s.renderFile(1, id, 've-tinh.jpg')).toBe(join(d, 've-tinh.jpg'));
+    await expect(s.renderFile(1, id, 'loi-doc.json')).rejects.toThrow(/Không có tệp/);
+    await expect(s.renderFile(1, id, '../spec.json')).rejects.toThrow(/Không có tệp/);
+    await expect(s.renderFile(2, id, 've-tinh.jpg')).rejects.toThrow(/Không tìm thấy/);
+  });
+
+  it('nhận video hợp lệ thì xong luôn, không vào hàng render của server', async () => {
+    const { s, id, d, queued } = await inReview();
+    const v = await s.acceptVideo(1, id, Readable.from([MP4]));
+    expect(v.status).toBe('DONE');
+    expect(v.hasVideo).toBe(true);
+    expect(readFileSync(join(d, 'output.mp4'))).toEqual(MP4);
+    expect(queued).toEqual([]);
+    expect(leftovers(d)).toEqual([]);
+  });
+
+  it.each([
+    ['không phải mp4', Buffer.from('<html>xin chào</html>'), good, /không phải MP4/],
+    ['sai độ dài', MP4, { ...good, duration: 5 }, /dài 5\.00 giây/],
+    ['sai cỡ khung', MP4, { ...good, width: 640 }, /1080x1920/],
+  ])('từ chối video %s, job vẫn chờ duyệt', async (_n, body, info, msg) => {
+    const { s, id, d, prisma } = await inReview();
+    s.probe = async () => info;
+    await expect(s.acceptVideo(1, id, Readable.from([body]))).rejects.toThrow(msg);
+    expect(prisma.rows.get(id).status).toBe('REVIEW');
+    expect(existsSync(join(d, 'output.mp4'))).toBe(false);
+    expect(leftovers(d)).toEqual([]);
+  });
+
+  it('từ chối video quá lớn', async () => {
+    const { s, id, d } = await inReview();
+    await expect(s.acceptVideo(1, id, Readable.from([MP4, MP4]), MP4.length + 1)).rejects.toThrow(/quá lớn/);
+    expect(leftovers(d)).toEqual([]);
+  });
+
+  it('chỉ nhận khi job đang chờ duyệt, đúng chủ', async () => {
+    const { s, id, prisma } = await inReview();
+    await expect(s.acceptVideo(2, id, Readable.from([MP4]))).rejects.toThrow(/Không tìm thấy/);
+    prisma.rows.get(id).status = 'QUEUED';
+    await expect(s.acceptVideo(1, id, Readable.from([MP4]))).rejects.toThrow(/không ở bước chờ duyệt/);
+  });
+
+  it('job bị duyệt render trên server giữa lúc tải lên thì không ghi đè', async () => {
+    const { s, id, d, prisma } = await inReview();
+    s.probe = async () => { prisma.rows.get(id).status = 'QUEUED'; return good; };
+    await expect(s.acceptVideo(1, id, Readable.from([MP4]))).rejects.toThrow(/không ở bước chờ duyệt/);
+    expect(prisma.rows.get(id).status).toBe('QUEUED');
+    expect(existsSync(join(d, 'output.mp4'))).toBe(false);
   });
 });

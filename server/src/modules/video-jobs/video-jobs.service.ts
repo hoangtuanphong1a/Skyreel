@@ -1,9 +1,13 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { VideoJobStatus, type Prisma, type VideoJob } from '@prisma/client';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { execFile, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { Transform, type Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { promisify } from 'node:util';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgentsService } from './agents';
 import { CreditsService } from './credits';
@@ -16,6 +20,13 @@ import type { SatStills, VideoSpec } from './spec';
 export const MAX_IMAGES = 12;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const IMAGE_TYPES: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+
+/** Video khách render trên máy họ rồi gửi lên. 12 Mbps thì 46 giây khoảng 70 MB. */
+export const MAX_VIDEO_BYTES = 300 * 1024 * 1024;
+/** Tệp trong thư mục job mà trình duyệt cần để tự render; tệp khác không đưa ra. */
+const RENDER_FILES = ['spec.json', 'du-lieu.js', 've-tinh.jpg', 'tieng.wav'];
+
+export interface VideoInfo { codec: string; width: number; height: number; duration: number }
 
 /** Dữ liệu trả cho khách: không lộ đường dẫn trên đĩa. */
 export type JobView = Pick<VideoJob, 'id' | 'style' | 'prompt' | 'agent' | 'status' | 'step' | 'progress' | 'error' | 'createdAt' | 'updatedAt'> & {
@@ -39,6 +50,13 @@ export class VideoJobsService implements OnModuleInit {
   geo: { geocodeNear: (name: string, c: [number, number]) => Promise<[number, number] | null>; reverseCity: (c: [number, number]) => Promise<string> } = {
     geocodeNear: (n, c) => geocodeNear(n, c),
     reverseCity: (c) => reverseCity(c),
+  };
+
+  /** đọc thông số mp4; ép đúng bộ đọc mp4 vì tệp do khách gửi lên. Test thay bằng bản giả. */
+  probe: (file: string) => Promise<VideoInfo> = async (file) => {
+    const { stdout } = await promisify(execFile)('ffprobe', ['-v', 'error', '-protocol_whitelist', 'file', '-f', 'mov', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height:format=duration', '-of', 'json', file], { timeout: 30000 });
+    const r = JSON.parse(stdout), v = r.streams?.[0] ?? {};
+    return { codec: v.codec_name, width: v.width, height: v.height, duration: +r.format?.duration };
   };
 
   constructor(
@@ -167,6 +185,58 @@ export class VideoJobsService implements OnModuleInit {
     const base = this.dir(id), p = resolve(base, rel);
     if (!p.startsWith(base + (process.platform === 'win32' ? '\\' : '/')) || !existsSync(p)) throw new NotFoundException('Không có tệp');
     return p;
+  }
+
+  /** Tệp để trình duyệt của khách tự render (skill bản đồ 3D). */
+  async renderFile(userId: number, id: string, name: string): Promise<string> {
+    if (!RENDER_FILES.includes(name)) throw new NotFoundException('Không có tệp');
+    return this.fileOf(userId, id, name);
+  }
+
+  /**
+   * Nhận video khách đã render trên máy họ: ghi tệp tạm, kiểm đúng khuôn rồi mới thay output.mp4.
+   * Chỉ nhận khi job còn chờ duyệt, để không đè lên bản server đang render.
+   */
+  async acceptVideo(userId: number, id: string, body: Readable, max = MAX_VIDEO_BYTES): Promise<JobView> {
+    const j = await this.getOwned(userId, id);
+    const notReview = 'Video này không ở bước chờ duyệt';
+    if (j.style !== 'ban-do-3d' || j.status !== VideoJobStatus.REVIEW) throw new BadRequestException(notReview);
+    const d = this.dir(id), tmp = join(d, `tai-len-${randomUUID()}.mp4`);
+    let size = 0, head = Buffer.alloc(0);
+    const guard = new Transform({
+      transform(chunk: Buffer, _enc, next) {
+        size += chunk.length;
+        if (size > max) return next(new BadRequestException('Video quá lớn'));
+        if (head.length < 8) {
+          head = Buffer.concat([head, chunk]).subarray(0, 8);
+          if (head.length === 8 && head.toString('latin1', 4) !== 'ftyp') return next(new BadRequestException('Tệp gửi lên không phải MP4'));
+        }
+        next(null, chunk);
+      },
+    });
+    try {
+      await pipeline(body, guard, createWriteStream(tmp));
+      if (head.length < 8) throw new BadRequestException('Tệp gửi lên không phải MP4');
+      const info = await this.probe(tmp).catch(() => { throw new BadRequestException('Không đọc được video gửi lên'); });
+      if (info.codec !== 'h264' || info.width !== 1080 || info.height !== 1920) throw new BadRequestException('Video gửi lên phải là H.264 1080x1920');
+      const end = +JSON.parse(readFileSync(join(d, 'spec.json'), 'utf8')).end;
+      if (!(Math.abs(info.duration - end) < 0.2)) throw new BadRequestException(`Video dài ${info.duration.toFixed(2)} giây, lệch so với ${end} giây`);
+      const spec = { ...((j.spec as object) || {}), approved: true };
+      const r = await this.prisma.videoJob.updateMany({
+        where: { id, status: VideoJobStatus.REVIEW },
+        data: { status: VideoJobStatus.DONE, step: 'Xong', progress: 100, error: null, spec: spec as Prisma.InputJsonValue },
+      });
+      if (!r.count) throw new BadRequestException(notReview);
+      try {
+        renameSync(tmp, join(d, 'output.mp4'));
+      } catch (e) {
+        await this.set(id, { status: VideoJobStatus.REVIEW, step: j.step, spec: j.spec as Prisma.InputJsonValue });
+        throw e;
+      }
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+    return this.view(await this.getOwned(userId, id));
   }
 
   /** Khách tự sửa spec trong editor rồi render lại (không tốn credit). */

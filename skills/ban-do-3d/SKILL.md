@@ -76,7 +76,7 @@ node engine/render.mjs --spec engine/samples/<tên>/spec.json --out engine/sampl
 4. **Toà nhà.** Code hiện chỉ có dáng Savila (đế 3 tầng, một tầng vườn, hai tháp 7 tầng). Dự án khác thì sửa phần "toà nhà của dự án" trong `compose.html` theo phối cảnh.
 5. **Tiếng.** Chạy lại `am-thanh.py` thì chạy lại `hieu-ung.py` đúng một lần.
 6. **Duyệt ảnh tĩnh** bằng `anh-tinh.mjs`, ít nhất một mốc mỗi đoạn. Soi: nhãn bị cắt mép, chữ đè nhau, nhà ra ngoài khung, mây, màu đêm. Dự án mới thì gửi user duyệt dáng nhà và màu trước khi render.
-7. **Render.** Không có card đồ hoạ thì khoảng 1 đến 1,5 khung mỗi giây với 3 phần chạy song song. Chia bằng `--from/--to`, mỗi phần một `--out`, rồi ghép bằng ffmpeg.
+7. **Render.** Máy có card đồ hoạ (kể cả card tích hợp) thì dùng `node engine/render-gpu.mjs --job engine/samples/<tên> --out <file.mp4>`: video 46 giây mất hơn 2 phút trên Intel Iris Xe. Khách làm trên web cũng render theo cách này ngay trong trình duyệt (`engine/trinh-duyet/render.js`). Không có card đồ hoạ thì khoảng 1 đến 1,5 khung mỗi giây với 3 phần chạy song song. Chia bằng `--from/--to`, mỗi phần một `--out`, rồi ghép bằng ffmpeg.
 8. **Kiểm file cuối:** độ dài, đủ khung, không có đoạn đứng hình, không giật ở chỗ ghép, máy nghe lại lời đọc.
 
 ## Video ngắn 6 giây, không giọng (kiểu hình `ve-tinh`)

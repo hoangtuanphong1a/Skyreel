@@ -2,7 +2,7 @@
  * Làm video thật trên server: gửi ảnh + prompt, theo dõi tiến độ, tải MP4.
  * Server đọc prompt mẫu bằng luật (miễn phí); agent AI chỉ chạy khi server bật cờ.
  */
-import { api, apiBlob, apiForm } from './http'
+import { api, apiBlob, apiForm, apiPutBlob } from './http'
 
 /** REVIEW: skill bản đồ 3D đã có ảnh tĩnh và giọng, chờ khách duyệt rồi mới render. */
 export type JobStatus = 'QUEUED' | 'RUNNING' | 'REVIEW' | 'DONE' | 'FAILED'
@@ -76,6 +76,12 @@ export async function inputFile(id: string, path: string): Promise<File> {
 
 /** Khách duyệt ảnh tĩnh và giọng: server đưa job vào hàng đợi render. */
 export const approveJob = (id: string) => api<VideoJob>(`/video-jobs/${encodeURIComponent(id)}/approve`, { method: 'POST' })
+
+/** Gửi video khách vừa render trên máy họ. Hỏi job trước để phiên hết hạn được làm mới, khỏi gửi tệp lớn hai lần. */
+export async function uploadVideo(id: string, blob: Blob): Promise<VideoJob> {
+  await getJob(id)
+  return apiPutBlob<VideoJob>(`/video-jobs/${encodeURIComponent(id)}/video`, blob)
+}
 
 /** URL tạm (blob:) của một ảnh tĩnh chờ duyệt; route cần đăng nhập nên không dùng URL thẳng. */
 export async function stillUrl(id: string, name: string): Promise<string> {

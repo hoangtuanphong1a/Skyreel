@@ -2,6 +2,16 @@
 
 Mỗi ngày một mục, mới nhất ở trên. Mỗi mục: đã thử gì, kết quả (đã chạy thật hay chỉ là giả định), bài học, sửa skill chỗ nào.
 
+## 2026-12-30 (tối): nối cách render bằng card đồ hoạ vào web
+
+- User chốt: đưa cách render mới lên giao diện web trước, nội dung video tính sau.
+- Trang video, bước duyệt: nút chính "Duyệt, render trên máy này" dựng video ngay trong trình duyệt, có khung xem trước, phần trăm, thời gian còn lại, nút Huỷ; xong tự lưu lên máy chủ. Vẫn chọn được "Render trên máy chủ". Máy không có card đồ hoạ hoặc trình duyệt thiếu bộ mã hoá thì trang nói lý do và chỉ còn đường máy chủ. Lưu lỗi thì giữ video để tải về hoặc lưu lại, không phải render lần nữa.
+- Mã: tách phần render ra `engine/trinh-duyet/render.js`, lệnh `render-gpu.mjs` và web dùng chung một bản. Vite đưa `engine/styles/ban-do-3d` ra `/khuon/ban-do-3d/`, không chép tay. Máy chủ thêm `GET /video-jobs/:id/render/:name` (chỉ 4 tệp cần để render) và `PUT /video-jobs/:id/video` (tối đa 300 MB, kiểm đúng mp4 H.264 1080x1920 và độ dài).
+- Chạy thật bằng Chrome trên máy Intel Iris Xe, job Savila `cmy74mjor0001rwy89a6j2qaq`: bấm duyệt tới lúc web báo xong mất 168 giây (nạp cảnh, render 1383 khung, lưu). Bản đồ, lời đọc, ảnh tĩnh có sẵn từ 2026-12-28, không tính trong số này. Tệp lưu ra 46,1 giây, 71 MB, ffmpeg giải mã hết không lỗi. Lưu nhanh vì máy chủ nằm cùng máy.
+- Test: server 105/105; web 205/207, 2 lỗi trong `router.test.tsx` có từ trước.
+- Chưa kiểm: job có ảnh khách, tạo mới từ đầu tới cuối trên web trong một lượt, tab chạy nền, Edge, Safari, điện thoại, tải lên qua mạng thật.
+- Lưu ý: bật API thì job còn trạng thái RUNNING tự render lại bằng CPU, làm máy rất nặng. Xem trạng thái job trước khi bật.
+
 ## 2026-12-30: video Bản đồ 3D hoàn chỉnh đầu tiên, render bằng GPU trong trình duyệt
 
 - Lộ trình mới: `docs/LO-TRINH.md`. Buổi này làm bước 1.
