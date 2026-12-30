@@ -53,7 +53,7 @@ canvas#gl{position:absolute;inset:0}
 .card b{display:block;font-weight:800;font-size:58px;line-height:82px;white-space:nowrap}
 .card.vang b{font-size:104px;line-height:124px;color:#ffd98a}
 #sub{position:absolute;left:60px;right:60px;top:1470px;text-align:center;font-weight:800;font-size:46px;line-height:60px;text-wrap:balance;text-shadow:0 0 10px rgba(0,0,0,.9),0 3px 6px rgba(0,0,0,.9)}
-#src{position:absolute;left:0;right:0;top:1862px;text-align:center;font-weight:600;font-size:17px;white-space:nowrap;color:rgba(255,255,255,.62)}
+#src{position:absolute;left:50px;right:50px;bottom:34px;text-align:center;font-weight:600;font-size:17px;line-height:22px;text-wrap:balance;color:rgba(255,255,255,.62)}
 .photo{position:absolute;left:90px;top:520px;width:900px;border-radius:18px;overflow:hidden;border:2px solid #57d6cb;background:#06141e;box-shadow:0 18px 50px rgba(0,0,0,.55)}
 .photo.vang{border-color:#ffc861}
 .photo div{width:100%;height:680px;overflow:hidden}.photo img{width:100%;height:100%;object-fit:cover;display:block;will-change:transform}
@@ -474,12 +474,16 @@ heads.forEach((h) => h.ls.forEach((l) => { const w = l.d.firstElementChild?.offs
 const pins = SPEC.pins.map((p) => ({ ...p, d: el($('pins'), 'pin ' + (p.tone || ''), `<i></i><u></u><div class="box">${p.top ? `<small>${esc(p.top)}</small>` : ''}<b>${esc(p.main)}</b></div>`) }))
 const cards = (SPEC.price?.cards || []).map((c) => { const d = el($('cards'), 'card ' + (c.tone || ''), `<small>${esc(c.top)}</small><b></b>${c.bot ? `<small style="margin:0">${esc(c.bot)}</small>` : ''}`); Object.assign(d.style, { left: c.box[0] + 'px', top: c.box[1] + 'px', width: c.box[2] + 'px', height: c.box[3] + 'px' }); return { ...c, d, b: d.querySelector('b') } })
 const photos = (SPEC.photos || []).map((q) => { const d = el($('photos'), 'photo ' + (q.tone || ''), `<div><img src="${esc(q.img)}"></div>${q.caption ? `<p>${esc(q.caption)}</p>` : ''}`); return { ...q, d, im: d.querySelector('img') } })
+// chỗ ngắt phụ đề: gần giữa nhất, tránh cắt ngang con số hoặc để từ nối đứng cuối
+const SO = /^(không|một|hai|ba|bốn|tư|sáu|bảy|tám|chín|mười|mươi|mốt|lăm|trăm|nghìn|triệu|tỷ|phẩy)$/i, HANG = /^(mươi|mốt|lăm|trăm|nghìn|triệu|tỷ|phẩy)$/i, NOI = /^(từ|hay|và|của|ở|là|có|đi|ra|khoảng)$/i
+const dinh = (a, b) => HANG.test(b) || (SO.test(a) && SO.test(b) && !/^(triệu|tỷ)$/i.test(a)) // hai từ cùng một con số
+const split = (w, i, j) => { const mid = (i + j) / 2; let best = i + 1, min = 1e9; for (let m = i + 1; m < j; m++) { const a = w[m - 1], b = w[m], c = Math.abs(m - mid) + (dinh(a, b) ? 20 : NOI.test(a) ? 1.5 : 0); if (c < min) { min = c; best = m } } return best }
 const subs = SPEC.sections.flatMap((s) => s.lines.flatMap((l) => {
   const w = l.text.split(' '), o = []; let k0 = 0
-  const cut = (i, j) => { const n = j - i; if (n > 1 && (n > 11 || w.slice(i, j).join(' ').length > 54)) { const m = i + Math.ceil(n / 2); cut(i, m); cut(m, j) } else o.push([i, w.slice(i, j).join(' ')]) }
+  const cut = (i, j) => { const n = j - i; if (n > 1 && (n > 11 || w.slice(i, j).join(' ').length > 54)) { const m = split(w, i, j); cut(i, m); cut(m, j) } else o.push([i, w.slice(i, j).join(' ')]) }
   w.forEach((x, i) => { if (/[,.!?]$/.test(x) || i === w.length - 1) { cut(k0, i + 1); k0 = i + 1 } })
   const at = (k) => l.at?.[k] ?? l.from + (l.to - l.from) * k / w.length
-  return o.map(([k, x], i) => ({ from: at(k), to: o[i + 1] ? at(o[i + 1][0]) : l.to, text: x.replace(/[,.]$/, '') }))
+  return o.map(([k, x], i) => ({ from: at(k), to: o[i + 1] ? at(o[i + 1][0]) : l.to, text: x.replace(/[,.]$/, '').split(' ').reduce((s, b, i, w) => s + (i ? (dinh(w[i - 1], b) ? '\u00a0' : ' ') : '') + b, '') }))
 }))
 
 // ---------- bóng khe kẽ: tính từ độ sâu, nửa độ phân giải, nhân lên hình ----------
@@ -549,7 +553,7 @@ window.seek = (t) => {
     const s = back((t - p.from) / .45), hgt = (p.stem || 70) * s; if (v.z > 1) { p.d.style.display = 'none'; continue }
     p.d.style.opacity = o; p.d.style.transform = `translate(${((v.x + 1) * 540).toFixed(1)}px,${((1 - v.y) * 960).toFixed(1)}px)`
     const py = (1 - v.y) * 960 - hgt; if (py > 100 && py < 250 && Math.abs((v.x + 1) * 540 - 540) < 380) clash = Math.max(clash, o)
-    const hide = any > 0 && py > 205 && py < 540 ? any : 0 // nhãn rơi vào vùng tiêu đề thì ẩn nhãn, giữ chấm và cọc
+    const hide = Math.max(any > 0 && py > 205 && py < 540 ? any : 0, cl((py - 1440) / 30) * cl((1700 - py) / 30)) // nhãn rơi vào vùng tiêu đề hoặc phụ đề thì ẩn nhãn, giữ chấm và cọc
     p.d.children[0].style.cssText = `height:${hgt}px;top:${-hgt}px`; p.d.children[2].style.cssText = `top:${-hgt}px;left:${p.dx || 0}px;transform:translate(-50%,-100%) scale(${s});transform-origin:50% 100%;opacity:${1 - hide}`
   }
   $('chip').style.opacity = 1 - clash

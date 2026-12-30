@@ -2,6 +2,16 @@
 
 Mỗi ngày một mục, mới nhất ở trên. Mỗi mục: đã thử gì, kết quả (đã chạy thật hay chỉ là giả định), bài học, sửa skill chỗ nào.
 
+## 2026-12-30: video Bản đồ 3D hoàn chỉnh đầu tiên, render bằng GPU trong trình duyệt
+
+- Lộ trình mới: `docs/LO-TRINH.md`. Buổi này làm bước 1.
+- Thêm `engine/render-gpu.mjs` và `engine/trinh-duyet/` (`index.html` tua khung và mã hoá, `ve-chu.js` vẽ chữ, ghim, bảng giá, ảnh, phụ đề lên canvas, `mp4.js` tự viết phần đóng gói mp4, không cài thêm thư viện).
+- Chạy thật trên máy Intel Iris Xe, job Savila `cmy74mjor0001rwy89a6j2qaq`. Bản đồ, lời đọc và tiếng có sẵn từ 2026-12-28, số đo chỉ tính render: nạp cảnh 5,8 giây, 1383 khung trong 134 giây (khoảng 10 khung/giây), tiếng 0,4 giây. Ra mp4 1080x1920, 46,1 giây, H.264 và AAC, 71 MB.
+- Đã kiểm: ffmpeg giải mã hết file không lỗi (bản v1), tiếng lệch 0 ms so với `tieng.wav` ở 3 mốc (bản v1), so mắt khung canvas với khung HTML gốc, `node --test engine/trinh-duyet/mp4.test.mjs` 2/2.
+- Sửa lỗi có sẵn trong khuôn: dòng ghi nguồn bị cắt hai đầu; nhãn ghim đè phụ đề; phụ đề cắt ngang con số.
+- Chưa kiểm: khối ảnh khách trong `ve-chu.js` (job này không có ảnh), Edge, Safari, điện thoại, máy khác. Chưa nối vào web. Phải giữ tab mở khi render là giả định, chưa thử tab chạy nền.
+- User nhắc: video Savila làm theo video mẫu nên không đăng, chỉ giữ nội bộ để kiểm kỹ thuật. Khuôn trên web cũng theo mạch phim đó, cần mạch riêng trước khi đưa môi giới xem. Số "12 tầng" chỉ có trong video mẫu, prompt chạy thử còn sót.
+
 ## 2026-12-29: thử render video Bản đồ 3D ngay trong trình duyệt (GPU máy khách)
 
 - Lý do: render trên máy chủ bằng CPU (SwiftShader) chỉ được khoảng 7 khung/phút, video 46 giây mất cả tiếng. Thử xem trình duyệt dùng GPU thật thì nhanh cỡ nào.

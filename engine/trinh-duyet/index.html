@@ -1,0 +1,88 @@
+<!doctype html>
+<!--
+Render video Bản đồ 3D trong trình duyệt bằng card đồ hoạ: tua từng khung, vẽ chữ lên canvas, mã hoá H.264 + AAC bằng WebCodecs, đóng gói mp4.
+Mở qua render-gpu.mjs (máy chủ tĩnh gốc skyreel/, chỉ nghe ở máy này).
+  ?job=/server/storage/jobs/<id>/   thư mục có spec.json
+  &from=0&to=5                      chỉ render một đoạn (giây)
+Xong thì window.RESULT = số đo, window.OUT = Blob mp4. Lỗi thì window.FAIL = câu lỗi.
+-->
+<meta charset="utf-8"><title>Render trên trình duyệt</title>
+<style>body{margin:0;background:#061019;color:#fff;font:14px system-ui}iframe{width:1080px;height:1920px;border:0;display:block}#log{position:absolute;z-index:1;margin:8px}</style>
+<p id="log">Đang nạp</p>
+<script type="module">
+import { mp4 } from './mp4.js'
+import { layer } from './ve-chu.js'
+
+const q = new URLSearchParams(location.search), base = q.get('job')
+const log = (s) => { document.getElementById('log').textContent = s; console.log(s) }
+
+async function open() {
+  const spec = await (await fetch(base + 'spec.json')).json()
+  for (const k in spec.map) spec.map[k] = base + spec.map[k]
+  for (const p of spec.photos || []) if (p.img) p.img = base + p.img
+  const html = (await (await fetch('/engine/styles/ban-do-3d/compose.html')).text())
+    .replace(/<head>/, () => `<head><base href="/engine/styles/ban-do-3d/"><script>window.SPEC=${JSON.stringify(spec).replace(/</g, '\\u003c')}<\/script>`)
+  const f = document.createElement('iframe'); f.srcdoc = html
+  await new Promise((r) => { f.onload = r; document.body.append(f) })
+  const w = f.contentWindow, stop = performance.now() + 180000
+  while (w.READY !== true) { if (performance.now() > stop) throw new Error('Nạp cảnh quá 3 phút'); await new Promise((r) => setTimeout(r, 50)) }
+  await w.document.fonts.ready
+  await Promise.all([...w.document.images].map((i) => i.decode()))
+  return { w, spec }
+}
+
+/** Tiếng -> gói AAC. Bộ mã hoá thêm mẫu đệm ở đầu: ghi vào skip để trình phát bỏ qua. */
+async function sound(url, from, to) {
+  const rate = 48000, buf = await new OfflineAudioContext(1, 1, rate).decodeAudioData(await (await fetch(url)).arrayBuffer())
+  const ch = buf.numberOfChannels, n = Math.round((to - from) * rate), a = Math.round(from * rate), bitrate = 192000
+  const cfg = { codec: 'mp4a.40.2', sampleRate: rate, numberOfChannels: ch, bitrate }
+  if (!(await AudioEncoder.isConfigSupported(cfg)).supported) throw new Error('Trình duyệt không mã hoá được tiếng AAC')
+  const samples = []; let description, fail
+  const enc = new AudioEncoder({ error: (e) => { fail = e }, output: (c, m) => { if (m?.decoderConfig?.description) description = new Uint8Array(m.decoderConfig.description.slice(0)); const d = new Uint8Array(c.byteLength); c.copyTo(d); samples.push({ data: d, dur: 1024 }) } })
+  enc.configure(cfg)
+  for (let i = 0; i < n; i += 4800) {
+    const m = Math.min(4800, n - i), data = new Float32Array(m * ch)
+    for (let c = 0; c < ch; c++) data.set(buf.getChannelData(c).subarray(a + i, a + i + m), c * m)
+    const d = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: m, numberOfChannels: ch, timestamp: Math.round(i / rate * 1e6), data }); enc.encode(d); d.close()
+  }
+  await enc.flush(); enc.close(); if (fail) throw fail
+  return { kind: 'audio', channels: ch, bitrate, timescale: rate, description, samples, skip: +(q.get('skip') || 0), play: n }
+}
+
+async function render() {
+  const t0 = performance.now(), { w, spec } = await open(), draw = layer(w), FPS = spec.fps || 30
+  const from = +(q.get('from') || 0), to = Math.min(+(q.get('to') || w.END), w.END), n0 = Math.round(from * FPS), n = Math.round(to * FPS) - n0
+  Object.assign(window, { W: w, draw })
+  if (q.has('soat')) { window.RESULT = { end: w.END }; return }
+  const gl = w.document.getElementById('gl').getContext('webgl2'), dbg = gl.getExtension('WEBGL_debug_renderer_info')
+  const R = { gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '?', loadMs: Math.round(performance.now() - t0), frames: n }
+
+  const cfg = { codec: 'avc1.640028', width: 1080, height: 1920, bitrate: 12e6, framerate: FPS, hardwareAcceleration: 'prefer-hardware', avc: { format: 'avc' } }
+  if (!(await VideoEncoder.isConfigSupported(cfg)).supported) throw new Error('Trình duyệt không mã hoá được H.264 1080x1920')
+  const samples = []; let description, fail, last = -1
+  const enc = new VideoEncoder({ error: (e) => { fail = e }, output: (c, m) => {
+    if (m?.decoderConfig?.description) description = new Uint8Array(m.decoderConfig.description.slice(0))
+    if (c.timestamp <= last) fail = new Error('Bộ mã hoá trả khung không theo thứ tự'); last = c.timestamp
+    const d = new Uint8Array(c.byteLength); c.copyTo(d); samples.push({ data: d, dur: 1, key: c.type === 'key' }) } })
+  enc.configure(cfg)
+  const t1 = performance.now(); R.slow = []
+  let mark = t1
+  for (let i = 0; i < n; i++) {
+    if (fail) throw fail
+    w.seek((n0 + i) / FPS)
+    const f = new VideoFrame(draw(), { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) })
+    enc.encode(f, { keyFrame: i % (FPS * 2) === 0 }); f.close()
+    while (enc.encodeQueueSize > 3) await new Promise((r) => setTimeout(r, 1))
+    if ((i + 1) % (FPS * 5) === 0) { const now = performance.now(); R.slow.push(+((FPS * 5) / (now - mark) * 1000).toFixed(1)); mark = now }
+    if (i % 15 === 0 || i === n - 1) { log(`progress ${i + 1} ${n}`); await new Promise((r) => setTimeout(r)) }
+  }
+  await enc.flush(); enc.close(); if (fail) throw fail
+  if (samples.length !== n) throw new Error(`Thiếu khung: ${samples.length}/${n}`)
+  R.renderMs = Math.round(performance.now() - t1)
+  const t2 = performance.now(), tracks = [{ kind: 'video', width: 1080, height: 1920, timescale: FPS, description, samples }]
+  if (spec.audio) tracks.push(await sound(base + spec.audio, from, to))
+  window.OUT = new Blob(mp4(tracks), { type: 'video/mp4' }); R.audioMs = Math.round(performance.now() - t2); R.bytes = window.OUT.size
+  window.RESULT = R
+}
+render().catch((e) => { log('lỗi ' + (e?.message || e)); window.FAIL = String(e?.message || e) })
+</script>
