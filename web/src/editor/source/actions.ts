@@ -1,6 +1,8 @@
 import type { Feature, Polygon } from 'geojson'
 import { uid } from '../../api/db'
-import type { AudioItem, LngLat, Overlay, PhotoScene, Project, TextItem } from '../../api/types'
+import type { MediaFile } from '../../api/media'
+import type { AudioItem, LngLat, Overlay, PhotoScene, Project, TextItem, VideoScene } from '../../api/types'
+import { ASPECTS } from '../../lib/aspects'
 import type { RouteResult } from '../../api/geo'
 import { chapters, normalize, projectDuration, sceneAt } from '../timeline'
 
@@ -53,10 +55,31 @@ export function dropPhoto(p: Project, assetId: string, label: string, t: number)
   return { project: normalize(p, [...p.scenes.slice(0, idx), scene, ...p.scenes.slice(idx)]), id: scene.id }
 }
 
+const nearest = (w: number, h: number) => ASPECTS.reduce((a, b) => (Math.abs(Math.log((b.w / b.h) * (h / w))) < Math.abs(Math.log((a.w / a.h) * (h / w))) ? b : a)).value
+
+/** Thêm video ngay sau cảnh đang ở t. Video đầu tiên của dự án trống quyết định tỉ lệ khung. */
+export function dropVideo(p: Project, m: MediaFile, t: number): { project: Project; id: string } {
+  const scene: VideoScene = { id: uid('sc_'), kind: 'video', mediaId: m.id, in: 0, srcDur: m.duration, speed: 1, volume: 1, fit: 'contain', label: m.name.replace(/\.\w{2,4}$/, ''), start: 0, duration: m.duration }
+  const at = sceneAt(p, t), idx = at ? p.scenes.indexOf(at) + 1 : p.scenes.length
+  const base = !p.scenes.length && m.width && m.height ? { ...p, aspect: nearest(m.width, m.height) } : p
+  return { project: normalize(base, [...p.scenes.slice(0, idx), scene, ...p.scenes.slice(idx)]), id: scene.id }
+}
+
+/** Thêm nhạc hoặc giọng khách tải lên: thay nhãn mẫu nếu có, không thì thêm một đoạn mới. */
+export function addSound(p: Project, track: AudioItem['track'], m: MediaFile, t: number): { project: Project; id: string } {
+  const same = p.audio.filter((a) => a.track === track), total = projectDuration(p) || m.duration
+  const start = track === 'music' && !same.some((a) => a.mediaId) ? 0 : r3(Math.max(0, Math.min(t, total - 0.5)))
+  const item: AudioItem = {
+    id: uid('it_'), track, source: m.id, mediaId: m.id, in: 0, srcDur: m.duration, label: m.name.replace(/\.\w{2,4}$/, ''), start,
+    ...(track === 'music' ? { volume: 0.6, fadeIn: 0.5, fadeOut: 1.5, duration: r3(total - start) } : { volume: 1, fadeIn: 0, fadeOut: 0, duration: m.duration }),
+  }
+  return { project: { ...p, audio: [...p.audio.filter((a) => a.track !== track || a.mediaId), item] }, id: item.id }
+}
+
 /** Gán nhạc (A2) hoặc giọng đọc (A1): thay cái đang có, giữ âm lượng; chưa có thì phủ cả video. */
 export function setAudio(p: Project, track: AudioItem['track'], source: string, label: string): Project {
   const cur = p.audio.find((a) => a.track === track)
-  if (cur) return { ...p, audio: p.audio.map((a) => (a.id === cur.id ? { ...a, source, label } : a)) }
+  if (cur) return { ...p, audio: p.audio.map((a) => (a.id === cur.id ? { ...a, source, label, mediaId: undefined, in: undefined, srcDur: undefined } : a)) }
   const item: AudioItem = { id: uid('it_'), track, source, label, volume: track === 'voice' ? 1 : 0.6, start: 0, duration: projectDuration(p) || 10, fadeIn: 0.5, fadeOut: 1 }
   return { ...p, audio: [...p.audio, item] }
 }

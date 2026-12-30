@@ -1,20 +1,21 @@
+import { topRes } from '../export/build'
 import { WarningCircle } from '@phosphor-icons/react'
 import { Link } from 'react-router'
 import { useUser } from '../../app/session'
 import { useT } from '../../i18n'
-import { aspectInfo } from '../../lib/aspects'
+import type { Aspect } from '../../api/types'
+import { ASPECTS } from '../../lib/aspects'
 import { useEditor } from '../store'
 import { projectDuration } from '../timeline'
+import { Segmented } from './fields'
 
 export function ProjectProps() {
   const { t, tc, num, secs } = useT()
   const project = useEditor((s) => s.project)!
   const { plan } = useUser()
-  const a = aspectInfo(project.aspect)
   const dur = projectDuration(project)
   const rows: [string, string][] = [
-    [t('editor.frame'), `${tc(a.name)} ${a.value}`],
-    [t('editor.resolution'), plan.resolutions[plan.resolutions.length - 1]],
+    [t('editor.resolution'), topRes(plan.resolutions)],
     [t('editor.length'), `${num(dur, 1)} s`],
     [t('editor.scenes'), num(project.scenes.length)],
   ]
@@ -22,6 +23,8 @@ export function ProjectProps() {
   return (
     <div className="flex flex-col gap-3 p-3 text-xs">
       <p className="text-fg-3">{t('editor.nothingSelected')}</p>
+      <Segmented<Aspect> label={t('editor.frame')} value={project.aspect} options={ASPECTS.map((x) => ({ value: x.value, label: x.value }))}
+        onChange={(aspect) => useEditor.getState().apply((p) => ({ ...p, aspect }), 'Đổi khung hình')} />
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
         {rows.map(([k, v]) => (
           <div key={k} className="contents">

@@ -56,15 +56,15 @@ it('đổi tên tại chỗ rồi hoàn tác bằng Ctrl+Z', async () => {
   expect(useEditor.getState().project!.name).toBe(old)
 })
 
-it('xuất video: gói Ngày khoá 1080p/4K, bấm Xuất báo đang hoàn thiện', async () => {
+it('xuất video: gói Ngày khoá 1080p/4K, còn cảnh bản đồ thì nói rõ và chưa cho xuất', async () => {
   mount(id)
   await userEvent.click(await screen.findByRole('button', { name: 'Xuất video' }))
   const dlg = await screen.findByRole('dialog', { name: 'Xuất video' })
   expect(await screen.findByRole('radio', { name: '720p' })).toBeChecked()
   expect(screen.getByRole('radio', { name: '4K' })).toBeDisabled()
   expect(dlg).toHaveTextContent('Gói Ngày')
-  await userEvent.click(screen.getByRole('button', { name: 'Xuất' }))
-  expect(await screen.findByText('Tính năng xuất đang hoàn thiện')).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('cảnh bản đồ')
+  expect(screen.getByRole('button', { name: 'Xuất' })).toBeDisabled()
 })
 
 it('dự án hỏng: màn lỗi có nút về danh sách', async () => {

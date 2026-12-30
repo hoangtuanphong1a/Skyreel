@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle, CloudArrowUp, DownloadSimple, FilmSlate, PaperPlaneRight, PencilSimple, WarningCircle, X } from '@phosphor-icons/react'
+import { ArrowLeft, CheckCircle, CloudArrowUp, DownloadSimple, FilmSlate, PaperPlaneRight, PencilSimple, Scissors, WarningCircle, X } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError } from '../api/http'
@@ -72,6 +72,9 @@ export function VideoJobPage() {
   // ảnh tĩnh và giọng chờ duyệt: tải blob (route cần đăng nhập), bỏ khi rời trạng thái duyệt
   const review = job?.status === 'REVIEW'
   const is3d = job?.style === 'ban-do-3d'
+  // video xuất từ editor dự án: sửa tiếp ở editor đó, không có prompt hay phòng để chỉnh
+  const isCut = job?.style === 'cat-ghep'
+  const ratio = (isCut && (job?.spec as { edit?: { size?: string } } | null)?.edit?.size || '9:16').replace(':', ' / ')
   const stillKey = review ? job.stills.join('|') : ''
   const hasVoice = review && job.hasVoice
   useEffect(() => {
@@ -183,9 +186,8 @@ export function VideoJobPage() {
       {err && !job && <p role="alert" className="mt-8 text-sm text-danger">{err}</p>}
 
       <div className="mt-6 grid gap-8 md:grid-cols-[minmax(0,360px)_1fr]">
-        {/* khung dọc 9:16 */}
         <div className="mx-auto w-full max-w-[360px]">
-          <div className="relative aspect-[9/16] overflow-hidden rounded-[22px] bg-surface-2 shadow-[inset_0_0_0_1px_var(--border-strong)]">
+          <div data-testid="khung" style={{ aspectRatio: ratio }} className="relative overflow-hidden rounded-[22px] bg-surface-2 shadow-[inset_0_0_0_1px_var(--border-strong)]">
             {here ? (
               <>
                 <canvas ref={preview} width={360} height={640} aria-hidden="true" className="absolute inset-0 h-full w-full" />
@@ -283,14 +285,17 @@ export function VideoJobPage() {
                 className={cx('inline-flex h-10 items-center gap-2 rounded-ctl bg-cyan px-4 text-sm font-semibold text-navy transition-transform active:scale-[0.98]', !url && 'pointer-events-none opacity-60')}>
                 <DownloadSimple size={16} weight="bold" /> {url ? t('job.download') : t('job.loading')}
               </a>
-              {!is3d && <Link to={`/video/${id}/sua`} className="inline-flex h-10 items-center gap-2 rounded-ctl px-4 text-sm font-medium text-fg shadow-[inset_0_0_0_1px_var(--border-strong)] transition-colors hover:bg-surface-2 active:scale-[0.98]">
+              <Link to={isCut ? `/chinh-sua?tu=${encodeURIComponent(id)}` : `/chinh-sua?video=${encodeURIComponent(id)}`} className="inline-flex h-10 items-center gap-2 rounded-ctl px-4 text-sm font-medium text-fg shadow-[inset_0_0_0_1px_var(--border-strong)] transition-colors hover:bg-surface-2 active:scale-[0.98]">
+                <Scissors size={16} /> {t(isCut ? 'job.cutAgain' : 'job.cutLink')}
+              </Link>
+              {!is3d && !isCut && <Link to={`/video/${id}/sua`} className="inline-flex h-10 items-center gap-2 rounded-ctl px-4 text-sm font-medium text-fg shadow-[inset_0_0_0_1px_var(--border-strong)] transition-colors hover:bg-surface-2 active:scale-[0.98]">
                 <PencilSimple size={16} /> {t('job.openEditor')}
               </Link>}
             </div>
           )}
-          {job?.status === 'FAILED' && <Button className="mt-5" variant="subtle" onClick={() => nav(is3d ? `/?tu=${encodeURIComponent(id)}` : '/')}>{t('job.retry')}</Button>}
+          {job?.status === 'FAILED' && <Button className="mt-5" variant="subtle" onClick={() => nav(isCut ? `/chinh-sua?tu=${encodeURIComponent(id)}` : is3d ? `/?tu=${encodeURIComponent(id)}` : '/')}>{t('job.retry')}</Button>}
 
-          {job && !is3d && !review && job.status !== 'QUEUED' && job.status !== 'RUNNING' && job.spec && (
+          {job && !is3d && !isCut && !review && job.status !== 'QUEUED' && job.status !== 'RUNNING' && job.spec && (
             <section className="mt-8 rounded-xl bg-surface-2 p-5 shadow-[inset_0_0_0_1px_var(--border)]">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-sm font-semibold">{t('job.agentTitle')}</h2>
@@ -311,11 +316,11 @@ export function VideoJobPage() {
             </section>
           )}
 
-          {job?.status === 'DONE' && !is3d && job.spec && (
+          {job?.status === 'DONE' && !is3d && !isCut && job.spec && (
             <RoomBoxes key={job.updatedAt} job={job} onSaved={(j) => { setJob(j); setPoll((n) => n + 1) }} />
           )}
 
-          {job && (
+          {job && !isCut && (
             <details className="mt-8 text-sm">
               <summary className="cursor-pointer text-fg-2 hover:text-fg">{t('job.promptUsed')}</summary>
               <pre className="mt-3 whitespace-pre-wrap rounded-xl bg-surface-2 p-4 font-sans text-[13px] leading-relaxed text-fg-2">{job.prompt}</pre>

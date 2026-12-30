@@ -37,6 +37,7 @@ export function Toolbar() {
   const zoom = useEditor((s) => s.zoom)
   const snapping = useEditor((s) => s.snapping)
   const hasSel = useEditor((s) => s.selection.length > 0)
+  const hasScene = useEditor((s) => !!s.project?.scenes.length)
   const hasMap = useEditor((s) => !!s.project?.scenes.some((x) => x.kind === 'map'))
   const setUi = useUi((s) => s.set)
   const ed = useEditor.getState
@@ -61,7 +62,7 @@ export function Toolbar() {
   return (
     <div className="flex h-[38px] shrink-0 items-center gap-1 border-b border-line px-2">
       <Tool label={t('editor.tool.select')} pressed onClick={() => {}}><Cursor size={15} /></Tool>
-      <Tool label={t('editor.tool.split')} disabled={!hasSel} onClick={() => ed().splitSelected()}><Scissors size={15} /></Tool>
+      <Tool label={t('editor.tool.split')} disabled={!hasSel && !hasScene} onClick={() => ed().splitSelected()}><Scissors size={15} /></Tool>
       <Tool label={t('editor.tool.snap')} pressed={snapping} onClick={() => ed().toggle('snapping')}><Magnet size={15} /></Tool>
       <Tool label={t('editor.tool.delete')} disabled={!hasSel} onClick={() => ed().removeSelected()}><Trash size={15} /></Tool>
       <span className="mx-1.5 h-[18px] w-px bg-line-strong" />

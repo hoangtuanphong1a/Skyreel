@@ -110,7 +110,7 @@ function MenuBar() {
       { label: t('editor.redo'), onSelect: ed.redo, disabled: !ed.future.length },
     ]],
     ['editor.menu.scene', [
-      { label: t('editor.m.split'), onSelect: ed.splitSelected, disabled: noSel },
+      { label: t('editor.m.split'), onSelect: ed.splitSelected, disabled: noSel && !ed.project?.scenes.length },
       { label: t('editor.m.duplicate'), onSelect: ed.duplicateSelected, disabled: noSel },
       { label: t('editor.m.delete'), onSelect: ed.removeSelected, disabled: noSel, danger: true },
     ]],

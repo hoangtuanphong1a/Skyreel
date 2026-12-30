@@ -2,6 +2,16 @@
 
 Mỗi ngày một mục, mới nhất ở trên. Mỗi mục: đã thử gì, kết quả (đã chạy thật hay chỉ là giả định), bài học, sửa skill chỗ nào.
 
+## 2026-12-30 (khuya): editor cắt ghép video và xuất MP4 thật
+
+- User muốn menu "Chỉnh sửa" trên header mở cửa sổ sửa video dùng được thật. Lúc đầu làm nhầm thành trang mới; user chỉ ra là phải dùng editor kiểu CapCut đã có ở `/du-an/:id/sua`. Đã bỏ trang mới, đưa hết vào editor cũ.
+- Editor thêm: tab Video (tải lên, lấy video SkyReel đã làm), clip video trên timeline có ảnh nhỏ, tách, kéo ngắn, đổi thứ tự, tốc độ, âm lượng, cách đặt trong khung; tải nhạc và giọng thật; nút Xuất video ra MP4 720p hoặc 1080p.
+- Chạy thật bằng Chrome trên máy này, tệp thử tự tạo (thanh màu, nền xanh, tiếng bíp): tải 2 video, tách, xoá đoạn đầu, kéo ngắn, đổi thứ tự, thêm thẻ giá và nhạc, xuất 720p dài 8 giây trong khoảng 3 giây; ghép video có sẵn với ảnh, xuất 1080p dài 10,5 giây trong 5,4 giây. Thẻ giá và cảnh ảnh trong MP4 trùng với khung xem trước.
+- Lỗi tìm ra khi chạy thật và đã sửa: bấm Tách khi đang chọn clip khác thì không có gì xảy ra; ghi "4K" trong khi chỉ xuất tối đa 1080p; dự án video có thêm ảnh hiện nhầm chương "Vào nhà".
+- Skill đã dùng: quy tắc vuốt tiếng 30 ms ở chỗ cắt của `video-use`, `ffmpeg-skill check` để kiểm tệp ra, `impeccable` để soi giao diện.
+- Chưa có: xuất cảnh bản đồ, 4K, tiếng cho thư viện nhạc mẫu, hiệu ứng nảy của thẻ chữ trong MP4 (chỉ hiện mờ dần và trượt).
+- Chưa kiểm: video quay bằng điện thoại, tệp lớn gần 300 MB, tải lên qua mạng thật, Edge, Safari.
+
 ## 2026-12-30 (tối): nối cách render bằng card đồ hoạ vào web
 
 - User chốt: đưa cách render mới lên giao diện web trước, nội dung video tính sau.

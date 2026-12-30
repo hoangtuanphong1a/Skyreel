@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { VideoJobStatus, type Prisma, type VideoJob } from '@prisma/client';
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { copyFile, rm } from 'node:fs/promises';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
@@ -10,6 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgentsService } from './agents';
+import { editArgs, editFrame, editSeconds, parseEdit, probeMedia, type EditSpec } from './cat-ghep';
 import { CreditsService } from './credits';
 import { detectSkill, stillsFromManifest } from './prompt-parser';
 import { prepare, renderFinal, type BanDo3dSetup, type Runner } from './skills/ban-do-3d/pipeline';
@@ -44,8 +46,8 @@ const APPROVED_STEP = 'Đã duyệt, chờ dựng video';
 @Injectable()
 export class VideoJobsService implements OnModuleInit {
   private readonly logger = new Logger(VideoJobsService.name);
-  private readonly queue: string[] = [];
-  private busy = false;
+  /** hai hàng: bản cắt ghép (vài chục giây) không phải chờ sau job dựng video chạy lâu */
+  private readonly lanes = { dung: { queue: [] as string[], busy: false }, cat: { queue: [] as string[], busy: false } };
   /** tra địa điểm; test thay bằng bản giả để không gọi mạng */
   geo: { geocodeNear: (name: string, c: [number, number]) => Promise<[number, number] | null>; reverseCity: (c: [number, number]) => Promise<string> } = {
     geocodeNear: (n, c) => geocodeNear(n, c),
@@ -58,6 +60,9 @@ export class VideoJobsService implements OnModuleInit {
     const r = JSON.parse(stdout), v = r.streams?.[0] ?? {};
     return { codec: v.codec_name, width: v.width, height: v.height, duration: +r.format?.duration };
   };
+
+  /** test thay bằng bản giả */
+  probeMedia = probeMedia;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -85,8 +90,8 @@ export class VideoJobsService implements OnModuleInit {
   /** Khởi động lại server: job đang chạy dở quay về hàng đợi. Job chờ duyệt (REVIEW) giữ nguyên. */
   async resume() {
     await this.prisma.videoJob.updateMany({ where: { status: VideoJobStatus.RUNNING }, data: { status: VideoJobStatus.QUEUED, step: null, progress: 0 } });
-    const pending = await this.prisma.videoJob.findMany({ where: { status: VideoJobStatus.QUEUED }, orderBy: { createdAt: 'asc' }, select: { id: true } });
-    pending.forEach((j) => this.enqueue(j.id));
+    const pending = await this.prisma.videoJob.findMany({ where: { status: VideoJobStatus.QUEUED }, orderBy: { createdAt: 'asc' }, select: { id: true, style: true } });
+    pending.forEach((j) => this.enqueue(j.id, j.style));
   }
 
   view(j: VideoJob): JobView {
@@ -131,6 +136,104 @@ export class VideoJobsService implements OnModuleInit {
     files.forEach((f, i) => writeFileSync(join(d, images[i].name), f.buffer));
     this.enqueue(job.id);
     return this.view(job);
+  }
+
+  /** Nhận bản dựng từ editor dự án: kiểm nguồn ngay để báo lỗi sớm, rồi đưa vào hàng đợi ffmpeg. */
+  async createEdit(userId: number, raw: string, name: string, files: Express.Multer.File[]): Promise<JobView> {
+    files = files || [];
+    try {
+      const edit = parseEdit(raw || '', files.length);
+      const [w, h] = editFrame(edit);
+      const label = (i: number) => files[i].originalname.slice(0, 80);
+      const read = async (path: string, what: string) => {
+        try { return await this.probeMedia(path); } catch { throw new BadRequestException(`Không đọc được ${what}`); }
+      };
+      const seen = new Map<string, Awaited<ReturnType<typeof probeMedia>>>();
+      const audio: boolean[] = [];
+      for (const [i, c] of edit.clips.entries()) {
+        const key = 'job' in c.src ? c.src.job : String(c.src.file) + '#';
+        let info = seen.get(key);
+        if (!info) {
+          let path: string, what: string;
+          if ('job' in c.src) {
+            if ((await this.getOwned(userId, c.src.job)).status !== VideoJobStatus.DONE) throw new BadRequestException('Video nguồn chưa xong');
+            path = await this.fileOf(userId, c.src.job, 'output.mp4');
+            what = 'video nguồn';
+          } else {
+            path = files[c.src.file].path;
+            what = `"${label(c.src.file)}"`;
+          }
+          info = await read(path, what);
+          if (!info.video) throw new BadRequestException(`${what} không phải ${c.motion ? 'ảnh' : 'video'}`);
+          seen.set(key, info);
+        }
+        if (c.motion) { audio.push(false); continue; } // ảnh tĩnh, dài bao nhiêu cũng được
+        if (info.duration > 0) c.out = Math.min(c.out, info.duration);
+        if (c.out - c.in < 0.05) throw new BadRequestException(`Đoạn ${i + 1} nằm ngoài video nguồn`);
+        audio.push(info.audio);
+      }
+      for (const [i, t] of edit.texts.entries()) {
+        const info = await read(files[t.file].path, `chữ ${i + 1}`);
+        if (!info.video || info.width > w * 2 || info.height > h * 2) throw new BadRequestException(`Chữ ${i + 1} quá lớn so với khung`);
+      }
+      for (const a of edit.audio) {
+        if (!(await read(files[a.file].path, `"${label(a.file)}"`)).audio) throw new BadRequestException(`"${label(a.file)}" không có tiếng`);
+      }
+
+      const job = await this.prisma.videoJob.create({
+        data: { userId, prompt: (name || '').trim().slice(0, 120) || 'Video cắt ghép', style: 'cat-ghep', images: [], spec: { edit, audio } as unknown as Prisma.InputJsonValue },
+      });
+      const src = join(this.dir(job.id), 'nguon');
+      mkdirSync(src, { recursive: true });
+      try {
+        for (const [i, f] of files.entries()) await copyFile(f.path, join(src, String(i)));
+      } catch (e) {
+        await this.set(job.id, { status: VideoJobStatus.FAILED, error: 'Không lưu được tệp tải lên' });
+        throw e;
+      }
+      this.enqueue(job.id, 'cat-ghep');
+      return this.view(job);
+    } finally {
+      await Promise.all(files.map((f) => rm(f.path, { force: true }).catch(() => {})));
+    }
+  }
+
+  private async runEdit(j: VideoJob) {
+    const id = j.id, d = this.dir(id), { edit, audio } = j.spec as unknown as { edit: EditSpec; audio: boolean[] };
+    const file = (i: number) => join(d, 'nguon', String(i)), total = editSeconds(edit.clips);
+    const [width, height] = editFrame(edit);
+    try {
+      await this.set(id, { status: VideoJobStatus.RUNNING, step: 'Ghép video', progress: 1, error: null });
+      const args = editArgs({
+        width, height,
+        clips: edit.clips.map((c, i) => ({ ...c, path: 'job' in c.src ? join(this.dir(c.src.job), 'output.mp4') : file(c.src.file), audio: audio[i] })),
+        texts: edit.texts.map((t) => ({ ...t, path: file(t.file) })),
+        audio: edit.audio.map((t) => ({ ...t, path: file(t.file) })),
+      }, join(d, 'dang-ghep.mp4'));
+      await new Promise<void>((ok, fail) => {
+        const p = spawn('ffmpeg', ['-y', '-v', 'error', ...args], { cwd: d });
+        let err = '', last = 0;
+        p.stdout.on('data', (b: Buffer) => {
+          const m = [...b.toString().matchAll(/out_time_us=(\d+)/g)].pop();
+          const pct = m ? Math.min(99, Math.floor((+m[1] / 1e6 / total) * 100)) : 0;
+          if (pct - last >= 2) { last = pct; void this.tick(id, pct); }
+        });
+        p.stderr.on('data', (b: Buffer) => { err = (err + b.toString()).slice(-800); });
+        p.on('error', fail);
+        p.on('close', (code) => {
+          if (code === 0) return ok();
+          this.logger.warn(`Cắt ghép ${id} thoát mã ${code}: ${err}`);
+          fail(new Error('Không ghép được video, thử lại hoặc đổi video nguồn'));
+        });
+      });
+      renameSync(join(d, 'dang-ghep.mp4'), join(d, 'output.mp4'));
+      await this.set(id, { status: VideoJobStatus.DONE, step: 'Xong', progress: 100 });
+    } catch (e: any) {
+      await this.set(id, { status: VideoJobStatus.FAILED, step: null, error: String(e?.message || e).slice(0, 500) });
+    } finally {
+      // bản gốc vẫn ở máy khách; giữ lại chỉ tốn ổ đĩa
+      await rm(join(d, 'nguon'), { recursive: true, force: true }).catch(() => {});
+    }
   }
 
   private async setupBanDo3d(text: string): Promise<BanDo3dSetup> {
@@ -267,21 +370,22 @@ export class VideoJobsService implements OnModuleInit {
     return { ...view, charged };
   }
 
-  enqueue(id: string) {
-    if (!this.queue.includes(id)) this.queue.push(id);
-    void this.drain();
+  enqueue(id: string, style?: string) {
+    const lane = style === 'cat-ghep' ? this.lanes.cat : this.lanes.dung;
+    if (!lane.queue.includes(id)) lane.queue.push(id);
+    void this.drain(lane);
   }
 
-  private async drain() {
-    if (this.busy) return;
-    this.busy = true;
+  private async drain(lane: { queue: string[]; busy: boolean }) {
+    if (lane.busy) return;
+    lane.busy = true;
     try {
-      while (this.queue.length) {
-        const id = this.queue.shift()!;
+      while (lane.queue.length) {
+        const id = lane.queue.shift()!;
         await this.run(id).catch((e) => this.logger.error(`job ${id}: ${e?.message || e}`));
       }
     } finally {
-      this.busy = false;
+      lane.busy = false;
     }
   }
 
@@ -300,6 +404,7 @@ export class VideoJobsService implements OnModuleInit {
     const j = await this.prisma.videoJob.findUnique({ where: { id } });
     if (!j || j.status !== VideoJobStatus.QUEUED) return;
     if (j.style === 'ban-do-3d') return this.runBanDo3d(j);
+    if (j.style === 'cat-ghep') return this.runEdit(j);
     const d = this.dir(id);
     try {
       await this.set(id, { status: VideoJobStatus.RUNNING, step: 'Đọc prompt và ảnh', progress: 2, error: null });

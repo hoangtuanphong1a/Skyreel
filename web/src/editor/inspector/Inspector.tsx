@@ -10,6 +10,7 @@ import { OverlayProps } from './OverlayProps'
 import { PhotoSceneProps } from './PhotoSceneProps'
 import { ProjectProps } from './ProjectProps'
 import { TextProps } from './TextProps'
+import { VideoSceneProps } from './VideoSceneProps'
 
 function Multi({ n }: { n: number }) {
   const { t } = useT()
@@ -45,7 +46,7 @@ export function Inspector() {
     if (!item) body = <ProjectProps />
     else if (ref.track === 'scenes') {
       const s = item as Scene
-      body = s.kind === 'map' ? <MapSceneProps key={s.id} scene={s} /> : <PhotoSceneProps key={s.id} scene={s} />
+      body = s.kind === 'map' ? <MapSceneProps key={s.id} scene={s} /> : s.kind === 'video' ? <VideoSceneProps key={s.id} scene={s} /> : <PhotoSceneProps key={s.id} scene={s} />
     } else if (ref.track === 'texts') body = <TextProps key={item.id} item={item as TextItem} />
     else if (ref.track === 'overlays') body = <OverlayProps key={item.id} item={item as Overlay} />
     else body = <AudioProps key={item.id} item={item as AudioItem} />

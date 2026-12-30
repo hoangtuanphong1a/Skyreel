@@ -62,6 +62,22 @@ it('editor and agent panel are hidden for ban-do-3d jobs', async () => {
   expect(screen.queryByText('Nhờ agent sửa bằng lời')).toBeNull()
 })
 
+it('bản cắt ghép: chỉ có tải về và sửa tiếp, khung theo cỡ đã chọn', async () => {
+  vi.spyOn(jobs, 'getJob').mockResolvedValue(job({ style: 'cat-ghep', prompt: 'Nhà ven sông', status: 'DONE', hasVideo: true, spec: { edit: { size: '16:9' }, audio: [] } }))
+  page()
+  expect(await screen.findByRole('link', { name: 'Sửa tiếp' })).toHaveAttribute('href', '/chinh-sua?tu=j1')
+  expect(screen.queryByText('Mở trong editor')).toBeNull()
+  expect(screen.queryByText('Nhờ agent sửa bằng lời')).toBeNull()
+  expect(screen.queryByText('Prompt đã dùng')).toBeNull()
+  expect(screen.getByTestId('khung')).toHaveStyle({ aspectRatio: '16 / 9' })
+})
+
+it('video làm xong có đường sang cắt ghép', async () => {
+  vi.spyOn(jobs, 'getJob').mockResolvedValue(job({ status: 'DONE', hasVideo: true }))
+  page()
+  expect(await screen.findByRole('link', { name: 'Cắt ghép video' })).toHaveAttribute('href', '/chinh-sua?video=j1')
+})
+
 describe('render trên máy khách', () => {
   const mp4 = new Blob(['mp4'])
   beforeEach(() => {

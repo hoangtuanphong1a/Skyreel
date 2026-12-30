@@ -1,26 +1,20 @@
-import { ImageSquare, NavigationArrow } from '@phosphor-icons/react'
+import { CircleNotch, FilmStrip, ImageSquare, NavigationArrow, WarningCircle } from '@phosphor-icons/react'
 import type { Map as MlMap } from 'maplibre-gl'
 import { PlotDraw } from './PlotDraw'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import type { CameraKey, PhotoScene, TextItem } from '../../api/types'
+import { useMediaFiles } from '../../api/media'
+import type { CameraKey, PhotoScene, Project, TextItem } from '../../api/types'
 import { useT } from '../../i18n'
 import { ESRI_ATTRIBUTION, esriSnapshot } from '../../lib/esri'
 import { cx } from '../../lib/format'
+import { Button } from '../../ui/Button'
+import { inkFor } from '../export/card'
 import { useEditor } from '../store'
 import { useAssetUrl } from '../timeline/Clip'
 import { useUi } from '../uiStore'
 import { MapStage } from './MapStage'
 import { cameraNow, cardMotion, frameAt, landingVisual, photoTransform } from './playback'
-
-/** Chữ tối hay sáng tuỳ màu nền thẻ. */
-function inkFor(hex: string): string {
-  const n = parseInt(hex.replace('#', '').padEnd(6, '0').slice(0, 6), 16)
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
-    const c = v / 255
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? '#03045e' : '#f7fbfd'
-}
+import { VideoPlayer } from './videoPlayer'
 
 function PhotoStage({ scene, localT }: { scene: PhotoScene; localT: number }) {
   const { t } = useT()
@@ -40,6 +34,40 @@ function PhotoStage({ scene, localT }: { scene: PhotoScene; localT: number }) {
       style={{ transform: photoTransform(scene.motion, localT / Math.max(0.01, scene.duration), scene.speed) }}
       className="absolute inset-0 h-full w-full object-cover"
     />
+  )
+}
+
+/** Hai thẻ video thay phiên nhau, xem videoPlayer.ts. Luôn có mặt để cảnh kế được mở sẵn. */
+function VideoStage({ project, playhead, playing }: { project: Project; playhead: number; playing: boolean }) {
+  const { t } = useT()
+  const a = useRef<HTMLVideoElement>(null), b = useRef<HTMLVideoElement>(null), player = useRef<VideoPlayer | null>(null)
+  const scene = frameAt(project, playhead).scene
+  const live = useMediaFiles((s) => (scene?.kind === 'video' ? s[scene.mediaId] : undefined))
+  useEffect(() => {
+    const p = (player.current = new VideoPlayer([a.current!, b.current!]))
+    return () => { p.destroy(); player.current = null }
+  }, [])
+  useEffect(() => { if (!playing) player.current?.show(project, playhead) }, [project, playhead, playing, live?.url])
+  return <>
+    {[a, b].map((ref, i) => <video key={i} ref={ref} playsInline preload="auto" aria-hidden style={{ visibility: 'hidden' }} className="absolute inset-0 h-full w-full bg-black" />)}
+    {scene?.kind === 'video' && !live?.url && (
+      <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-[1.5cqh] bg-[#141821] px-[8cqw] text-center text-[2.2cqh] text-fg-2">
+        {live?.state === 'error' ? <WarningCircle className="size-[6cqh] text-danger" /> : <CircleNotch className="size-[6cqh] motion-safe:animate-spin" />}
+        {t(live?.state === 'error' ? 'vid.lost' : 'vid.opening')}
+      </div>
+    )}
+  </>
+}
+
+function EmptyStage() {
+  const { t } = useT()
+  return (
+    <div className="contour-bg absolute inset-0 z-[4] flex flex-col items-center justify-center gap-3 bg-[#141821] p-4 text-center">
+      <FilmStrip size={28} className="text-accent" />
+      <p className="text-sm font-semibold text-fg">{t('vid.emptyTitle')}</p>
+      <p className="max-w-[30ch] text-xs leading-relaxed text-fg-2">{t('vid.emptyHint')}</p>
+      <Button size="sm" onClick={() => useUi.getState().set({ sourceTab: 'videos', drawer: 'left' })}>{t('vid.pick')}</Button>
+    </div>
   )
 }
 
@@ -230,18 +258,21 @@ export function Stage({ editor }: { editor: boolean }) {
   const isMap = frame.scene?.kind === 'map'
   const lv = landingVisual(project.landing?.style ?? 'cut', frame.landingProgress)
   const v1Hidden = lanes.v1.hidden
+  const hasMap = project.scenes.some((s) => s.kind === 'map')
+  const hasVideo = project.scenes.some((s) => s.kind === 'video')
 
   return (
     <div className="absolute inset-0 overflow-hidden bg-[#05070b] [container-type:size]">
       <div style={{ transform: lv.transform, visibility: v1Hidden ? 'hidden' : 'visible' }} className="absolute inset-0">
-        <MapStage
+        {hasMap && <MapStage
           cam={now?.cam ?? null}
           overlays={lanes.v2.hidden ? [] : frame.visibleOverlays}
           interactive={editable && isMap}
           visible={isMap}
           mapRef={mapRef}
           onUserMove={(cam) => useUi.getState().set({ liveCam: cam })}
-        />
+        />}
+        {hasVideo && <VideoStage project={project} playhead={playhead} playing={playing} />}
         {frame.scene?.kind === 'photo' && <PhotoStage scene={frame.scene} localT={frame.localT} />}
       </div>
       {lv.veilKind && (
@@ -255,6 +286,7 @@ export function Stage({ editor }: { editor: boolean }) {
       )}
       {!lanes.t1.hidden && <TextLayer texts={frame.visibleTexts} t={playhead} mapRef={mapRef} mapVisible={isMap} editable={editable} />}
       {editable && isMap && drawing && <PlotDraw mapRef={mapRef} />}
+      {editor && !project.scenes.length && <EmptyStage />}
       {editor && safeArea && <SafeArea />}
       {isMap && <span className="pointer-events-none absolute bottom-[0.8cqh] right-[1.2cqh] z-[4] text-[1.25cqh] text-[rgb(255_255_255/0.7)] [text-shadow:0_1px_2px_rgb(0_0_0/0.8)]">© {ESRI_ATTRIBUTION}</span>}
     </div>

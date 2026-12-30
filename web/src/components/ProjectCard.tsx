@@ -18,9 +18,9 @@ interface Props {
 }
 
 export function useCover(p: Project) {
-  const [url, setUrl] = useState(() => esriSnapshot(p.center, 0.025, 360, 450))
+  const [url, setUrl] = useState(() => p.cover ?? esriSnapshot(p.center, 0.025, 360, 450))
   useEffect(() => {
-    setUrl(esriSnapshot(p.center, 0.025, 360, 450))
+    setUrl(p.cover ?? esriSnapshot(p.center, 0.025, 360, 450))
     if (!p.coverAssetId) return
     let alive = true
     getAssetUrl(p.coverAssetId).then((u) => { if (alive && u) setUrl(u) })

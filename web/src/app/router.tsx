@@ -12,6 +12,7 @@ import { UpscalePage } from '../pages/UpscalePage'
 import { PricingPage } from '../pages/PricingPage'
 import { CheckoutPage } from '../pages/CheckoutPage'
 import { AccountPage } from '../pages/AccountPage'
+import { OpenEditorPage } from '../pages/OpenEditorPage'
 import { VideoJobPage } from '../pages/VideoJobPage'
 
 const EditorPage = lazy(() => import('../editor/EditorPage'))
@@ -51,6 +52,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/', element: guard(<HomePage />) },
       { path: '/du-an', element: guard(<ProjectsPage />) },
+      { path: '/chinh-sua', element: guard(<OpenEditorPage />) },
       { path: '/mau', element: guard(<TemplatesPage />) },
       { path: '/video/:id', element: guard(<VideoJobPage />) },
       { path: '/tep', element: guard(<FilesPage />) },

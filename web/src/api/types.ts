@@ -34,7 +34,20 @@ export interface PhotoScene extends Timed {
   label: string
 }
 
-export type Scene = MapScene | PhotoScene
+/** Đoạn cắt từ một video có sẵn. Phần lấy là [in, in + duration * speed] giây của video gốc. */
+export interface VideoScene extends Timed {
+  kind: 'video'
+  mediaId: string
+  in: number
+  /** độ dài video gốc, để không kéo quá cuối */
+  srcDur: number
+  speed: number
+  volume: number
+  fit: 'contain' | 'cover'
+  label: string
+}
+
+export type Scene = MapScene | PhotoScene | VideoScene
 
 export interface Overlay extends Timed {
   kind: 'plot' | 'route' | 'pin'
@@ -63,6 +76,11 @@ export interface TextItem extends Timed {
 export interface AudioItem extends Timed {
   track: 'voice' | 'music'
   source: string
+  /** có = tệp khách tải lên; không có = nhãn trong thư viện mẫu, chưa có tiếng thật */
+  mediaId?: string
+  /** giây bắt đầu lấy trong tệp */
+  in?: number
+  srcDur?: number
   label: string
   volume: number
   fadeIn: number
@@ -88,6 +106,10 @@ export interface Project {
   audio: AudioItem[]
   landing: Landing | null
   coverAssetId?: string
+  /** ảnh bìa lấy từ video đầu tiên (data URL nhỏ) */
+  cover?: string
+  /** mã các video đã xuất từ dự án này, để từ trang video quay lại đúng chỗ sửa */
+  exports?: string[]
   status: 'draft' | 'exported'
   createdAt: number
   updatedAt: number

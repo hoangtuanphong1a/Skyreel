@@ -2,11 +2,14 @@ import { Body, Controller, Get, Param, Post, Put, Req, Res, UploadedFiles, UseGu
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AgentsService } from './agents';
+import { MAX_EDIT_FILES } from './cat-ghep';
 import { CreditsService } from './credits';
 import type { VideoSpec } from './spec';
-import { MAX_IMAGE_BYTES, MAX_IMAGES, VideoJobsService } from './video-jobs.service';
+import { MAX_IMAGE_BYTES, MAX_IMAGES, MAX_VIDEO_BYTES, VideoJobsService } from './video-jobs.service';
 
 type AuthRequest = Request & { user: { id: number; username: string } };
 
@@ -30,6 +33,16 @@ export class VideoJobsController {
   @UseInterceptors(FilesInterceptor('images', MAX_IMAGES, { limits: { fileSize: MAX_IMAGE_BYTES, files: MAX_IMAGES } }))
   create(@Req() req: AuthRequest, @Body('prompt') prompt: string, @UploadedFiles() files: Express.Multer.File[]) {
     return wrap(this.jobs.create(req.user.id, prompt, files));
+  }
+
+  @Post('cat-ghep')
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Xuất video từ editor: edit (JSON), files (video, ảnh, âm thanh, PNG chữ)' })
+  @UseInterceptors(FilesInterceptor('files', MAX_EDIT_FILES, { dest: join(tmpdir(), 'skyreel-tai-len'), limits: { fileSize: MAX_VIDEO_BYTES, files: MAX_EDIT_FILES } }))
+  createEdit(@Req() req: AuthRequest, @Body('edit') edit: string, @Body('name') name: string, @UploadedFiles() files: Express.Multer.File[]) {
+    // tên tệp trong multipart được đọc theo latin1, đổi lại UTF-8 để câu báo lỗi có dấu đúng
+    for (const f of files || []) f.originalname = Buffer.from(f.originalname, 'latin1').toString('utf8');
+    return wrap(this.jobs.createEdit(req.user.id, edit, name, files));
   }
 
   @Get()

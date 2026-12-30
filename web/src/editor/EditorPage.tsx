@@ -1,6 +1,7 @@
 import { Desktop, WarningCircle, X } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { mediaIdsOf, openMedia } from '../api/media'
 import { useTheme } from '../app/useTheme'
 import { useT, type Key } from '../i18n'
 import { Button } from '../ui/Button'
@@ -151,6 +152,15 @@ export default function EditorPage() {
       useUi.getState().set({ exportOpen: false, fullPreview: false, shortcutsOpen: false, drawer: null })
     }
   }, [id])
+
+  // Mở sẵn video, nhạc của dự án; dự án không có bản đồ thì vào thẳng tab Video.
+  const loadedId = project?.id
+  const media = project ? mediaIdsOf(project).join() : ''
+  useEffect(() => { if (media) media.split(',').forEach((m) => void openMedia(m)) }, [media])
+  useEffect(() => {
+    const p = useEditor.getState().project
+    if (loadedId && p) useUi.getState().set({ sourceTab: p.scenes.some((s) => s.kind === 'map') ? 'map' : 'videos' })
+  }, [loadedId])
 
   // Rời chế độ ngăn kéo thì đóng ngăn đang mở.
   useEffect(() => {

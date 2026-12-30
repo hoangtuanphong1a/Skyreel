@@ -1,4 +1,4 @@
-import { ArrowsOut, CaretLeft, CaretRight, Compass, CornersOut, Diamond, Pause, Play, SkipBack, SkipForward, SpeakerSlash } from '@phosphor-icons/react'
+import { ArrowsOut, CaretLeft, CaretRight, Compass, CornersOut, Diamond, Pause, Play, SkipBack, SkipForward, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
 import { useT } from '../../i18n'
 import { cx, formatTimecode } from '../../lib/format'
@@ -29,9 +29,10 @@ export function ViewChips() {
   const hud = useEditor((s) => s.hud)
   const safe = useEditor((s) => s.safeArea)
   const toggle = useEditor((s) => s.toggle)
+  const hasMap = useEditor((s) => !!s.project?.scenes.some((x) => x.kind === 'map'))
   const chip = (on: boolean) => cx('flex h-6 items-center gap-1 rounded-full border px-2 text-[11px]', on ? 'border-accent bg-accent-soft text-fg' : 'border-line text-fg-2 hover:text-fg')
   return <>
-    <button type="button" aria-pressed={hud} onClick={() => toggle('hud')} className={chip(hud)}><Compass size={13} />{t('editor.hud')}</button>
+    {hasMap && <button type="button" aria-pressed={hud} onClick={() => toggle('hud')} className={chip(hud)}><Compass size={13} />{t('editor.hud')}</button>}
     <button type="button" aria-pressed={safe} onClick={() => toggle('safeArea')} className={chip(safe)}><CornersOut size={13} />{t('editor.safe')}</button>
   </>
 }
@@ -42,6 +43,7 @@ export function Transport() {
   const playhead = useEditor((s) => s.playhead)
   const playing = useEditor((s) => s.playing)
   const liveCam = useUi((s) => s.liveCam)
+  const silent = useUi((s) => s.silent)
   const ed = useEditor.getState
   const dur = projectDuration(project)
   const onMap = !playing && !!cameraNow(project, playhead, null)
@@ -68,7 +70,7 @@ export function Transport() {
             </button>
           </Tooltip>
         )}
-        <Btn label={t('editor.tp.audio')} disabled onClick={() => {}}><SpeakerSlash size={15} /></Btn>
+        <Btn label={t(silent ? 'editor.tp.unmute' : 'editor.tp.mute')} onClick={() => useUi.getState().set({ silent: !silent })}>{silent ? <SpeakerSlash size={15} /> : <SpeakerHigh size={15} />}</Btn>
         <Btn label={t('editor.tp.full')} onClick={() => useUi.getState().set({ fullPreview: true })}><ArrowsOut size={15} /></Btn>
       </div>
     </div>

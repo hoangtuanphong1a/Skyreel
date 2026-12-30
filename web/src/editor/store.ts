@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { getProject, saveProject } from '../api/projects'
 import type { CameraKey, Project } from '../api/types'
-import { duplicateItem, findItem, normalize, projectDuration, removeItems, splitAt, type ItemRef } from './timeline'
+import { duplicateItem, findItem, normalize, projectDuration, removeItems, sceneAt, splitAt, type ItemRef } from './timeline'
 
 const HISTORY = 100
 const AUTOSAVE_MS = 800
@@ -44,7 +44,10 @@ interface EditorState {
   updateItem(ref: ItemRef, patch: Record<string, unknown>, label?: string): void
   removeSelected(): void
   duplicateSelected(): void
+  /** Cắt tại playhead: thứ đang chọn, playhead không nằm trên thứ đang chọn thì cắt cảnh ở playhead. */
   splitSelected(): void
+  /** Đặt ảnh bìa nếu dự án chưa có; không tính là một bước hoàn tác. */
+  setCover(url: string): void
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -76,7 +79,10 @@ export const useEditor = create<EditorState>()((set, get) => {
     ...initial,
 
     reset() {
+      // rời trang ngay sau khi sửa: lưu nốt thay vì bỏ lần lưu đang chờ
       if (saveTimer) clearTimeout(saveTimer)
+      const { project, saveState } = get()
+      if (project && saveState === 'saving') void saveProject(project).catch(() => {})
       set({ ...initial })
     },
 
@@ -184,8 +190,17 @@ export const useEditor = create<EditorState>()((set, get) => {
       if (sel.length) get().apply((p) => sel.reduce((acc, r) => duplicateItem(acc, r), p), 'Nhân bản')
     },
     splitSelected() {
-      const { selection, playhead } = get()
-      if (selection.length) get().apply((p) => selection.reduce((acc, r) => splitAt(acc, r, playhead), p), 'Cắt clip')
+      const { selection, playhead, project } = get()
+      const at = project && sceneAt(project, playhead)
+      const hit = selection.filter((r) => { const i = project && findItem(project, r); return i && playhead > i.start && playhead < i.start + i.duration })
+      const refs: ItemRef[] = hit.length ? hit : at ? [{ track: 'scenes', id: at.id }] : []
+      if (refs.length) get().apply((p) => refs.reduce((acc, r) => splitAt(acc, r, playhead), p), 'Cắt clip')
+    },
+    setCover(url) {
+      const p = get().project
+      if (!p || p.cover || p.coverAssetId) return
+      set({ project: { ...p, cover: url } })
+      scheduleSave()
     },
   }
 })

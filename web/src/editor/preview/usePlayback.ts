@@ -4,9 +4,11 @@ import { toast } from '../../ui/Toast'
 import { useEditor } from '../store'
 import { projectDuration } from '../timeline'
 import { useUi } from '../uiStore'
+import { stopAudio, syncAudio } from './audioPlayer'
 import { cameraNow } from './playback'
+import { activePlayer } from './videoPlayer'
 
-/** Vòng phát bằng requestAnimationFrame: đẩy playhead theo thời gian thật, dừng ở cuối. */
+/** Vòng phát bằng requestAnimationFrame: playhead đi theo video đang phát, cảnh khác thì theo đồng hồ; dừng ở cuối. */
 export function usePlayback() {
   useEffect(() => {
     let raf = 0
@@ -16,7 +18,9 @@ export function usePlayback() {
       if (ed.playing && ed.project) {
         const dt = last ? (now - last) / 1000 : 0
         const dur = projectDuration(ed.project)
-        const next = ed.playhead + dt
+        const player = activePlayer(), ui = useUi.getState()
+        const next = player ? player.advance(ed.project, ed.playhead, dt) : ed.playhead + dt
+        syncAudio(ed.project, ed.playhead, !player?.stalled && !ui.silent, ui.lanes)
         if (next >= dur) { ed.setPlayhead(dur); ed.setPlaying(false) }
         else ed.setPlayhead(next)
       }
@@ -24,7 +28,11 @@ export function usePlayback() {
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    // chuyển sang tab khác thì trình duyệt ngừng vòng phát nhưng video vẫn chạy tiếp: dừng hẳn
+    const hide = () => { if (document.hidden) useEditor.getState().setPlaying(false) }
+    document.addEventListener('visibilitychange', hide)
+    const off = useEditor.subscribe((s, prev) => { if (prev.playing && !s.playing && s.project) syncAudio(s.project, s.playhead, false, useUi.getState().lanes) })
+    return () => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', hide); off(); stopAudio() }
   }, [])
 
   // Camera kéo tay chỉ có nghĩa tại đúng thời điểm đó: đổi playhead hoặc phát thì bỏ.

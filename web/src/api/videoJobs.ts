@@ -39,6 +39,10 @@ Giá: 4,3 tỷ
 Ảnh 3: layout căn
 Ảnh 4: phòng khách | Ảnh 5: bếp | Ảnh 6: phòng ngủ | Ảnh 7: phòng tắm`
 
+/** Tên dễ đọc của một video: tên dự án đã xuất, hoặc dòng "Dự án" trong prompt. */
+export const jobName = (j: Pick<VideoJob, 'style' | 'prompt'>) =>
+  (j.style === 'cat-ghep' ? j.prompt : (j.prompt.match(/^\s*Dự án\s*:\s*(.+)$/im)?.[1] ?? j.prompt.split('\n')[0])).trim().slice(0, 60) || 'Video'
+
 export function createJob(prompt: string, files: File[]): Promise<VideoJob> {
   const form = new FormData()
   form.append('prompt', prompt)

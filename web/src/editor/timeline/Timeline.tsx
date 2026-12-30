@@ -4,16 +4,17 @@ import type { AudioItem, Project } from '../../api/types'
 import { useT, type Key } from '../../i18n'
 import { cx } from '../../lib/format'
 import { useEditor } from '../store'
-import { chapters, MIN_DUR, moveItem, moveLanding, projectDuration, trimItem, type ItemRef, type Track } from '../timeline'
+import { chapters, findItem, MIN_DUR, moveItem, moveLanding, projectDuration, trimItem, type ItemRef, type Track } from '../timeline'
 import { useUi, type LaneId } from '../uiStore'
 import { Clip, type ClipItem, type DragMode } from './Clip'
 import { packRows, rulerStep, snap, snapRange, timeToX, xToTime } from './geometry'
 import { Toolbar } from './Toolbar'
 import { ASSET_DRAG_TYPE, placePhoto } from '../source/PhotoSource'
+import { MEDIA_DRAG_TYPE, placeVideo } from '../source/VideoSource'
 
 const HEAD_W = 172
 const PAD = 10
-const CH_H = 28
+const CHAPTER_H = 28
 const RULER_H = 22
 const SNAP_PX = 8
 
@@ -29,7 +30,9 @@ const LANES: LaneDef[] = [
 interface Row { def: LaneDef; items: ClipItem[]; row: Record<string, number>; rows: number; h: number }
 
 function buildRows(p: Project): Row[] {
-  return LANES.map((def) => {
+  // dự án chỉ có video, ảnh thì không cần track lớp bản đồ
+  const lanes = LANES.filter((l) => l.id !== 'v2' || p.overlays.length || p.scenes.some((s) => s.kind === 'map'))
+  return lanes.map((def) => {
     const items = (p[def.track] as ClipItem[]).filter((i) => !def.pick || def.pick(i))
     if (def.track === 'scenes') return { def, items, row: {}, rows: 1, h: 60 }
     const { row, rows } = packRows(items)
@@ -64,6 +67,7 @@ function LaneHead({ def, h, active }: { def: LaneDef; h: number; active: boolean
   const { t } = useT()
   const st = useUi((s) => s.lanes[def.id])
   const setLane = useUi((s) => s.setLane)
+  const hasMap = useEditor((s) => !!s.project?.scenes.some((x) => x.kind === 'map'))
   const name = t(def.name)
   const btn = 'grid h-6 w-6 place-items-center rounded-[4px] text-fg-3 hover:bg-surface-3 hover:text-fg'
   return (
@@ -73,7 +77,7 @@ function LaneHead({ def, h, active }: { def: LaneDef; h: number; active: boolean
       </span>
       <span className="flex min-w-0 flex-1 flex-col text-[11.5px] leading-tight text-fg">
         <span className="truncate">{name}</span>
-        {def.id === 'v1' && <small className="truncate text-[10px] text-fg-3">{t('editor.lane.v1Hint')}</small>}
+        {def.id === 'v1' && hasMap && <small className="truncate text-[10px] text-fg-3">{t('editor.lane.v1Hint')}</small>}
       </span>
       {def.audio
         ? <button type="button" aria-label={t(st.muted ? 'editor.lane.unmute' : 'editor.lane.mute', { name })} aria-pressed={st.muted} className={cx(btn, st.muted && 'text-accent')} onClick={() => setLane(def.id, { muted: !st.muted })}>
@@ -111,6 +115,7 @@ export function Timeline() {
   const rows = useMemo(() => buildRows(project), [project])
   const range = useMemo(() => altRange(project), [project])
   const ch = chapters(project)
+  const CH_H = ch.sky || ch.home ? CHAPTER_H : 0
   const x = (time: number) => HEAD_W + PAD + timeToX(time, zoom)
   const width = HEAD_W + PAD + timeToX(dur, zoom) + 240
 
@@ -156,6 +161,11 @@ export function Timeline() {
     const d: Drag = { ref, mode, x0: e.clientX, start: item.start, dur: item.duration, moved: false }
     const cands = snapping ? candidates(item.id) : []
     const end = d.start + d.dur
+    // hiện đúng giới hạn thật khi kéo: hết video gốc thì mép clip dừng lại
+    const limit = (at: number): View => {
+      const got = findItem(trimItem(project, ref, mode as 'start' | 'end', at), ref)!.duration
+      return { id: item.id, start: mode === 'start' ? end - got : d.start, dur: got }
+    }
     const compute = (dx: number): View => {
       const dt = xToTime(dx, zoom)
       if (mode === 'move') {
@@ -165,11 +175,11 @@ export function Timeline() {
       if (mode === 'start') {
         let s = Math.min(Math.max(0, d.start + dt), end - MIN_DUR)
         if (snapping) s = Math.min(snap(s, cands, SNAP_PX, zoom), end - MIN_DUR)
-        return { id: item.id, start: s, dur: end - s }
+        return limit(s)
       }
       let en = Math.max(d.start + MIN_DUR, end + dt)
       if (snapping) en = Math.max(d.start + MIN_DUR, snap(en, cands, SNAP_PX, zoom))
-      return { id: item.id, start: d.start, dur: en - d.start }
+      return limit(en)
     }
     track(e, (dx) => {
       if (!d.moved && Math.abs(dx) < 3) return
@@ -233,7 +243,7 @@ export function Timeline() {
         <div style={{ width, minWidth: '100%' }} className="relative">
           {/* Hàng chương + thước dính trên cùng */}
           <div className="sticky top-0 z-30 bg-surface">
-            <div className="flex">
+            {CH_H > 0 && <div className="flex">
               <StickyHead h={CH_H}>{t('editor.lane.chapters')}</StickyHead>
               <div className="relative flex-1 border-b border-line" style={{ height: CH_H }}>
                 {ch.sky && (
@@ -269,7 +279,7 @@ export function Timeline() {
                   </>
                 )}
               </div>
-            </div>
+            </div>}
             <div className="flex">
               <StickyHead h={RULER_H} />
               <div
@@ -308,15 +318,16 @@ export function Timeline() {
                   className={cx('relative flex-1 border-b border-line', dropOver && r.def.id === 'v1' && 'bg-accent-soft outline-dashed outline-1 -outline-offset-2 outline-accent')}
                   onPointerDown={(e) => { if (e.target === e.currentTarget) useEditor.getState().clearSelection() }}
                   {...(r.def.id === 'v1' && !st.locked ? {
-                    onDragOver: (e: React.DragEvent) => { if (!e.dataTransfer.types.includes(ASSET_DRAG_TYPE)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropOver(true) },
+                    onDragOver: (e: React.DragEvent) => { if (![ASSET_DRAG_TYPE, MEDIA_DRAG_TYPE].some((x) => e.dataTransfer.types.includes(x))) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropOver(true) },
                     onDragLeave: () => setDropOver(false),
                     onDrop: (e: React.DragEvent<HTMLDivElement>) => {
                       setDropOver(false)
-                      const raw = e.dataTransfer.getData(ASSET_DRAG_TYPE)
-                      if (!raw) return
+                      const raw = e.dataTransfer.getData(ASSET_DRAG_TYPE), media = e.dataTransfer.getData(MEDIA_DRAG_TYPE)
+                      if (!raw && !media) return
                       e.preventDefault()
-                      const { id, label } = JSON.parse(raw) as { id: string; label: string }
                       const at = Math.max(0, xToTime(e.clientX - e.currentTarget.getBoundingClientRect().left - PAD, zoom))
+                      if (media) { placeVideo(media, at); return }
+                      const { id, label } = JSON.parse(raw) as { id: string; label: string }
                       placePhoto(id, label, at)
                     },
                   } : {})}

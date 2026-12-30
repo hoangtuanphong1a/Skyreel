@@ -1,5 +1,6 @@
 import { del, get, set, stores, uid, values } from './db'
 import { deleteAssetsOf } from './assets'
+import { deleteMediaOf } from './media'
 import { currentPlan } from './user'
 import { getTemplate, listTemplates } from './templates'
 import { DataError, LimitError, type Aspect, type LngLat, type Project } from './types'
@@ -54,6 +55,18 @@ export async function createProject(input: CreateInput): Promise<Project> {
   return p
 }
 
+/** Dự án trống để cắt ghép video có sẵn: không cần địa chỉ hay mẫu. */
+export async function createVideoProject(name: string): Promise<Project> {
+  await assertCanCreate()
+  const now = Date.now()
+  const p: Project = {
+    id: uid('p_'), schemaVersion: 1, name, address: '', center: [106.7, 10.776], aspect: '9:16', scenes: [], overlays: [], texts: [], audio: [],
+    landing: null, status: 'draft', createdAt: now, updatedAt: now,
+  }
+  await set(p.id, p, stores.projects)
+  return p
+}
+
 export async function duplicateProject(id: string): Promise<Project> {
   await assertCanCreate()
   const src = await getProject(id)
@@ -70,6 +83,7 @@ export async function renameProject(id: string, name: string) {
 
 export async function deleteProject(id: string) {
   await deleteAssetsOf(id)
+  await deleteMediaOf(id, await listProjects())
   await del(id, stores.projects)
 }
 

@@ -1,5 +1,5 @@
 import { deriveLanding } from '../api/templateBuild'
-import type { AudioItem, CameraKey, MapScene, Overlay, Project, Scene, TextItem } from '../api/types'
+import type { AudioItem, CameraKey, MapScene, Overlay, Project, Scene, TextItem, VideoScene } from '../api/types'
 import { uid } from '../api/db'
 import { cameraAt } from './camera'
 
@@ -18,11 +18,17 @@ export function findItem(p: Project, ref: ItemRef): AnyItem | undefined {
   return itemsOf(p, ref.track).find((i) => i.id === ref.id)
 }
 
+/** Độ dài lớn nhất trên dòng thời gian, tính từ chỗ bắt đầu lấy tới hết video gốc. */
+const videoMax = (s: VideoScene) => (s.srcDur - s.in) / s.speed
+const sceneDur = (s: Scene) => (s.kind === 'video' ? Math.min(Math.max(MIN_DUR, s.duration), videoMax(s)) : Math.max(MIN_DUR, s.duration))
+/** Giọng đọc hết tệp là hết; nhạc nền tự lặp nên dài bao nhiêu cũng được. */
+const audioMax = (i: Layer) => ('track' in i && i.track === 'voice' && i.srcDur ? i.srcDur - (i.in ?? 0) : Infinity)
+
 /** Xếp V1 liền nhau theo thứ tự hiện tại, rồi tính lại điểm hạ cánh (giữ kiểu/độ dài). */
 export function normalize(p: Project, scenes: Scene[] = p.scenes): Project {
   let t = 0
   const packed = scenes.map((s) => {
-    const d = r6(Math.max(MIN_DUR, s.duration))
+    const d = r6(sceneDur(s))
     const out = { ...s, start: r6(t), duration: d }
     t += d
     return out
@@ -52,13 +58,21 @@ export function trimItem(p: Project, ref: ItemRef, edge: 'start' | 'end', t: num
   if (!item) return p
   const end = item.start + item.duration
   if (ref.track === 'scenes') {
+    const v = item as Scene
+    if (v.kind === 'video' && edge === 'start') {
+      const last = v.in + v.duration * v.speed
+      const at = r6(Math.min(Math.max(0, v.in + (t - v.start) * v.speed), Math.max(v.in, last - MIN_DUR * v.speed)))
+      return normalize(p, p.scenes.map((s) => (s.id === ref.id ? { ...v, in: at, duration: (last - at) / v.speed } : s)))
+    }
     const d = edge === 'end' ? t - item.start : end - t
     return normalize(p, p.scenes.map((s) => (s.id === ref.id ? { ...s, duration: Math.max(MIN_DUR, d) } : s)))
   }
   return setLayer(p, ref.track, ref.id, (i) => {
-    if (edge === 'end') return { ...i, duration: r6(Math.max(MIN_DUR, t - i.start)) }
-    const start = Math.min(Math.max(0, t), end - MIN_DUR)
-    return { ...i, start: r6(start), duration: r6(end - start) }
+    if (edge === 'end') return { ...i, duration: r6(Math.min(Math.max(MIN_DUR, t - i.start), audioMax(i))) }
+    const from = 'mediaId' in i && i.mediaId ? (i.in ?? 0) : null
+    const min = from !== null && 'track' in i && i.track === 'voice' ? Math.max(0, i.start - from) : 0
+    const start = Math.min(Math.max(min, t), end - MIN_DUR)
+    return { ...i, start: r6(start), duration: r6(end - start), ...(from !== null && { in: r6(Math.max(0, from + start - i.start)) }) }
   })
 }
 
@@ -84,6 +98,7 @@ export function splitAt(p: Project, ref: ItemRef, t: number): Project {
     } else {
       first = { ...s, duration: local }
       second = { ...s, id: uid('sc_'), duration: s.duration - local }
+      if (second.kind === 'video') second.in = r6(second.in + local * second.speed)
     }
     const idx = p.scenes.findIndex((x) => x.id === s.id)
     return normalize(p, [...p.scenes.slice(0, idx), first, second, ...p.scenes.slice(idx + 1)])
@@ -93,7 +108,13 @@ export function splitAt(p: Project, ref: ItemRef, t: number): Project {
   const l = item as Layer
   const a = { ...l, duration: r6(local) }
   const b = { ...l, id: uid('it_'), start: r6(t), duration: r6(l.duration - local) }
+  if ('mediaId' in b && b.mediaId) b.in = r6((b.in ?? 0) + local)
   return { ...p, [ref.track]: [...list.slice(0, idx), a, b, ...list.slice(idx + 1)] }
+}
+
+/** Đổi tốc độ mà vẫn giữ nguyên đoạn lấy từ video gốc. */
+export function setSpeed(p: Project, id: string, speed: number): Project {
+  return normalize(p, p.scenes.map((s) => (s.id === id && s.kind === 'video' ? { ...s, speed, duration: (s.duration * s.speed) / speed } : s)))
 }
 
 export function removeItems(p: Project, refs: ItemRef[]): Project {
@@ -130,7 +151,7 @@ export function moveLanding(p: Project, t: number): Project {
   const prev = p.scenes[fp - 1]
   const next = p.scenes[fp]
   const end = next.start + next.duration
-  const nt = r6(Math.min(Math.max(t, prev.start + MIN_DUR), end - MIN_DUR))
+  const nt = r6(Math.min(Math.max(t, prev.start + MIN_DUR), end - MIN_DUR, prev.kind === 'video' ? prev.start + videoMax(prev) : Infinity))
   const newPrevDur = nt - prev.start
   const scaledPrev: Scene = prev.kind === 'map'
     ? { ...prev, duration: newPrevDur, keys: prev.keys.map((k) => ({ ...k, t: r6((k.t * newPrevDur) / prev.duration) })) }
@@ -149,6 +170,7 @@ export function chapters(p: Project): { sky: [number, number] | null; home: [num
   const hasMap = p.scenes.some((s) => s.kind === 'map')
   const hasPhoto = p.scenes.some((s) => s.kind === 'photo')
   if (p.landing) return { sky: [0, p.landing.t], home: [p.landing.t, dur] }
+  if (p.scenes.some((s) => s.kind === 'video')) return { sky: null, home: null }
   return { sky: hasMap && !hasPhoto ? [0, dur] : null, home: hasPhoto ? [0, dur] : null }
 }
 

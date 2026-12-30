@@ -1,7 +1,8 @@
-import { ArrowsHorizontal, ArrowsIn, ArrowsOut, CurrencyCircleDollar, GlobeHemisphereEast, ImageSquare, MapPin, Microphone, MusicNote, Path, PersonSimpleWalk, Polygon, TextT } from '@phosphor-icons/react'
+import { ArrowsHorizontal, ArrowsIn, ArrowsOut, CurrencyCircleDollar, FilmStrip, GlobeHemisphereEast, ImageSquare, MapPin, Microphone, MusicNote, Path, PersonSimpleWalk, Polygon, TextT } from '@phosphor-icons/react'
 import { useEffect, useState, type PointerEvent as RPointerEvent } from 'react'
 import { getAssetUrl } from '../../api/assets'
-import type { AudioItem, MapScene, Overlay, PhotoMotion, Scene, TextItem } from '../../api/types'
+import { useMediaFiles } from '../../api/media'
+import type { AudioItem, MapScene, Overlay, PhotoMotion, Scene, TextItem, VideoScene } from '../../api/types'
 import { useT, type Key } from '../../i18n'
 import { esriSnapshot } from '../../lib/esri'
 import { cx } from '../../lib/format'
@@ -73,6 +74,24 @@ function PhotoBody({ scene }: { scene: Extract<Scene, { kind: 'photo' }> }) {
   </>
 }
 
+/** Dải khung hình lấy từ đúng đoạn đang dùng của video gốc. */
+function VideoBody({ scene, width, height }: { scene: VideoScene; width: number; height: number }) {
+  const live = useMediaFiles((s) => s[scene.mediaId])
+  const list = live?.thumbs, f = live?.file, tile = Math.max(16, (height - 20) * (f?.width && f.height ? f.width / f.height : 9 / 16))
+  const n = list?.length ? Math.min(80, Math.ceil(width / tile)) : 0
+  return <>
+    <div aria-hidden className="absolute inset-x-0 bottom-0 top-5 flex overflow-hidden">
+      {Array.from({ length: n }, (_, i) => {
+        const at = scene.in + Math.min(1, ((i + 0.5) * tile) / width) * scene.duration * scene.speed
+        return <img key={i} src={list![Math.min(list!.length - 1, Math.floor((at / scene.srcDur) * list!.length))]} alt="" draggable={false} style={{ width: tile }} className="h-full shrink-0 object-cover" />
+      })}
+    </div>
+    <span className={cx('relative z-[2] flex items-center gap-1 px-1.5 pt-1', live?.state === 'error' && 'text-danger')}>
+      <FilmStrip size={12} className="shrink-0" />{scene.label}{scene.speed !== 1 && ` ${scene.speed}x`}
+    </span>
+  </>
+}
+
 function LayerBody({ item }: { item: Overlay | TextItem | AudioItem }) {
   const { tc } = useT()
   let Icon = TextT
@@ -85,7 +104,7 @@ function LayerBody({ item }: { item: Overlay | TextItem | AudioItem }) {
 
 export function toneOf(item: ClipItem) {
   if ('kind' in item && item.kind === 'map') return TONE.map
-  if ('kind' in item && item.kind === 'photo') return TONE.photo
+  if ('kind' in item && (item.kind === 'photo' || item.kind === 'video')) return TONE.photo
   if ('geojson' in item) return TONE.overlay
   if ('text' in item) return TONE.text
   return TONE.audio
@@ -127,7 +146,8 @@ export function Clip({ item, left, width, top, height, selected, locked, hidden,
     >
       {'kind' in item && item.kind === 'map' && <MapBody scene={item} range={altRange} />}
       {'kind' in item && item.kind === 'photo' && <PhotoBody scene={item} />}
-      {!('kind' in item && (item.kind === 'map' || item.kind === 'photo')) && <LayerBody item={item as Overlay | TextItem | AudioItem} />}
+      {'kind' in item && item.kind === 'video' && <VideoBody scene={item} width={width} height={height} />}
+      {!('kind' in item && (item.kind === 'map' || item.kind === 'photo' || item.kind === 'video')) && <LayerBody item={item as Overlay | TextItem | AudioItem} />}
       {!locked && width > 14 && <>
         <span aria-label={t('editor.trimStart')} className={cx(edge, 'left-0')} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, 'start') }} />
         <span aria-label={t('editor.trimEnd')} className={cx(edge, 'right-0')} onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, 'end') }} />

@@ -118,6 +118,65 @@ describe('VideoJobsService ban-do-3d', () => {
   });
 });
 
+describe('VideoJobsService: cắt ghép', () => {
+  const clip = (src: object) => ({ src, in: 0, out: 1, speed: 1, volume: 1, fit: 'contain' });
+  const sound = { file: 1, start: 0, duration: 5, in: 0, volume: 0.4, fadeIn: 0, fadeOut: 0, loop: true };
+  const edit = (over: object) => JSON.stringify({ size: '9:16', res: '1080p', clips: [clip({ file: 0 })], texts: [], audio: [], ...over });
+  const video = { duration: 3, video: true, audio: true, width: 1080, height: 1920 };
+  function files(...names: string[]) {
+    const d = mkdtempSync(join(tmpdir(), 'tai-len-'));
+    return names.map((n) => { writeFileSync(join(d, n), n); return { path: join(d, n), originalname: n, size: n.length } as Express.Multer.File; });
+  }
+  const make = () => { const x = setup(); x.s.probeMedia = async () => video; return x; };
+
+  it('tạo job cat-ghep, chép tệp vào thư mục job, dọn tệp tạm, vào hàng nhẹ', async () => {
+    const { s, prisma } = make();
+    const lanes: unknown[] = [];
+    jest.spyOn(s, 'enqueue').mockImplementation((id: string, style?: string) => void lanes.push([id, style]));
+    const up = files('a.mp4', 'nhac.mp3');
+    const v = await s.createEdit(1, edit({ audio: [sound] }), 'Phim thử', up);
+    expect(v.style).toBe('cat-ghep');
+    expect(v.prompt).toBe('Phim thử');
+    expect(lanes).toEqual([[v.id, 'cat-ghep']]);
+    expect(readFileSync(join(s.dir(v.id), 'nguon', '1'), 'utf8')).toBe('nhac.mp3');
+    expect(up.some((f) => existsSync(f.path))).toBe(false);
+    expect(prisma.rows.get(v.id).spec.audio).toEqual([true]);
+  });
+
+  it('chỉ lấy được video đã xong của chính mình', async () => {
+    const { s, prisma } = make();
+    prisma.rows.set('cua-toi', { id: 'cua-toi', userId: 1, status: 'DONE' });
+    prisma.rows.set('nguoi-khac', { id: 'nguoi-khac', userId: 2, status: 'DONE' });
+    for (const id of ['cua-toi', 'nguoi-khac']) { mkdirSync(s.dir(id), { recursive: true }); writeFileSync(join(s.dir(id), 'output.mp4'), 'x'); }
+    await expect(s.createEdit(1, edit({ clips: [clip({ job: 'nguoi-khac' })] }), '', [])).rejects.toThrow(/Không tìm thấy/);
+    expect((await s.createEdit(1, edit({ clips: [clip({ job: 'cua-toi' })] }), '', [])).status).toBe('QUEUED');
+    prisma.rows.get('cua-toi').status = 'RUNNING';
+    await expect(s.createEdit(1, edit({ clips: [clip({ job: 'cua-toi' })] }), '', [])).rejects.toThrow(/chưa xong/);
+  });
+
+  it('tệp hỏng hoặc không phải video: báo lỗi, không tạo job, vẫn dọn tệp tạm', async () => {
+    const { s, prisma } = make();
+    s.probeMedia = async () => ({ ...video, video: false });
+    const up = files('a.txt');
+    await expect(s.createEdit(1, edit({}), '', up)).rejects.toThrow(/a\.txt.*không phải video/);
+    expect(prisma.rows.size).toBe(0);
+    expect(existsSync(up[0].path)).toBe(false);
+  });
+
+  it('ảnh làm cảnh: không bị coi là video hỏng, giữ đủ thời lượng', async () => {
+    const { s, prisma } = make();
+    s.probeMedia = async () => ({ ...video, duration: 0.04, audio: false });
+    const v = await s.createEdit(1, edit({ clips: [{ ...clip({ file: 0 }), out: 2.5, motion: { kind: 'pan', amount: 0.18 } }] }), '', files('a.jpg'));
+    expect(prisma.rows.get(v.id).spec.edit.clips[0].out).toBe(2.5);
+  });
+
+  it('cắt quá cuối video nguồn thì thu lại đúng cuối', async () => {
+    const { s, prisma } = make();
+    const v = await s.createEdit(1, edit({ clips: [{ ...clip({ file: 0 }), in: 2, out: 9 }] }), '', files('a.mp4'));
+    expect(prisma.rows.get(v.id).spec.edit.clips[0].out).toBe(3);
+  });
+});
+
 describe('VideoJobsService: video render trên máy khách', () => {
   const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(64)]);
   const good = { codec: 'h264', width: 1080, height: 1920, duration: 46.1 };

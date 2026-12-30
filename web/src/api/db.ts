@@ -6,6 +6,7 @@ export const stores = {
   assets: createStore('skyreel-assets', 'kv'),
   user: createStore('skyreel-user', 'kv'),
   geocache: createStore('skyreel-geocache', 'kv'),
+  media: createStore('skyreel-media', 'kv'),
 } satisfies Record<string, UseStore>
 
 export { del, get, keys, set, values }

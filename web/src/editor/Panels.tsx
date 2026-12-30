@@ -1,3 +1,4 @@
+import { topRes } from './export/build'
 import { MonitorPlay, SlidersHorizontal } from '@phosphor-icons/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useT } from '../i18n'
@@ -118,7 +119,7 @@ export function MonitorPane() {
       <span className="flex-1" />
       <ViewChips />
       <span className="rounded-full border border-line px-2 py-0.5 text-[11px]">{tc(a.name)} {a.value}</span>
-      {plan && <span className="rounded-full border border-line px-2 py-0.5 text-[11px]">{plan.resolutions[plan.resolutions.length - 1]}</span>}
+      {plan && <span className="rounded-full border border-line px-2 py-0.5 text-[11px]">{topRes(plan.resolutions)}</span>}
     </>}>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <MonitorFrame aspect={project.aspect}><Stage editor /></MonitorFrame>

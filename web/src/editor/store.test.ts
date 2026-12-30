@@ -65,3 +65,14 @@ it('tự lưu sau 800ms', async () => {
   vi.useRealTimers()
   await vi.waitFor(() => expect(useEditor.getState().saveState).toBe('saved'))
 })
+
+it('đang chọn clip khác chỗ playhead: vẫn cắt cảnh ngay dưới playhead', () => {
+  const s = useEditor.getState()
+  const [a, b] = s.project!.scenes
+  const n = s.project!.scenes.length
+  s.select([{ track: 'scenes', id: b.id }])
+  s.setPlayhead(a.start + a.duration / 2)
+  useEditor.getState().splitSelected()
+  expect(useEditor.getState().project!.scenes).toHaveLength(n + 1)
+  expect(useEditor.getState().project!.scenes[0].duration).toBeCloseTo(a.duration / 2)
+})
