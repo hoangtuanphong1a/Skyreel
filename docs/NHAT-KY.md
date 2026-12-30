@@ -2,6 +2,17 @@
 
 Mỗi ngày một mục, mới nhất ở trên. Mỗi mục: đã thử gì, kết quả (đã chạy thật hay chỉ là giả định), bài học, sửa skill chỗ nào.
 
+## 2026-12-29: thử render video Bản đồ 3D ngay trong trình duyệt (GPU máy khách)
+
+- Lý do: render trên máy chủ bằng CPU (SwiftShader) chỉ được khoảng 7 khung/phút, video 46 giây mất cả tiếng. Thử xem trình duyệt dùng GPU thật thì nhanh cỡ nào.
+- Cách làm (thử nghiệm bỏ đi được, ở `lab/render-trinh-duyet/`, không commit): trang tải `compose.html` của kiểu ban-do-3d vào iframe cùng nguồn, gắn `window.SPEC` của job thật, gọi `seek(t)` từng khung, chép canvas WebGL (cộng lớp bloom) sang OffscreenCanvas, mã hoá H.264 bằng WebCodecs `VideoEncoder`. Chrome thật mở không giao diện qua puppeteer với ANGLE D3D11.
+- Dùng dữ liệu có từ trước: ảnh vệ tinh, dữ liệu bản đồ và spec của job `cmy74mjor0001rwy89a6j2qaq` đã tạo ngày 2026-12-28 (lúc chạy thử từ web). Lần này chỉ đo khâu render, không tính khâu chuẩn bị dữ liệu.
+- Chạy thật trên máy anh (Intel Iris Xe): nạp cảnh 10,7 giây, 150 khung (5 giây video) trong 8,9 giây, tức 16,8 khung/giây. Cùng 150 khung bằng CPU mất khoảng 21 phút. Đã xem 3 khung (đầu, giữa, cuối): ảnh vệ tinh và nhà 3D đúng, không đen.
+- Chưa có: chữ, ghim, bảng giá, phụ đề (là DOM, phải vẽ sang canvas), tiếng, đóng gói mp4 trong trình duyệt (lần này ra file .h264 thô, đóng gói bằng ffmpeg ở máy). Thời gian cho cả 46 giây (ước khoảng 1,5 phút) là suy ra từ 5 giây đầu, chưa chạy; đoạn đêm và đoạn dựng nhà có thể nặng hơn.
+- Lần 2, dự án mới từ đầu (không dùng dữ liệu có sẵn, không cache): prompt "Thử nghiệm Sông Hàn" ở Đà Nẵng, chạy `prepare()` thật của server qua `lab/render-trinh-duyet/chuan-bi.ts`, bỏ khâu ảnh tĩnh. Thời gian: tra điểm đến 5 giây, ban-do.py 5 phút 33 giây, duong-di.py 2 phút 7 giây, am-thanh.py (giọng đọc chạy CPU) 5 phút 37 giây, hieu-ung.py 0,6 giây, tổng 13,4 phút. Render 5 giây trên trình duyệt: nạp cảnh 13,5 giây, 150 khung trong 5,1 giây.
+- Lỗi ở phía em: toạ độ em tự chọn (16.0614, 108.2290) nằm trên sông Hàn sát cầu Rồng, nên khu đất và toà nhà nằm trên mặt nước. Hệ thống không chặn toạ độ rơi xuống nước; nên thêm bước kiểm này.
+- Bài học: nút thắt là CPU giả lập WebGL, không phải khuôn video. Hướng render ở máy khách đáng làm tiếp; không cần API key Claude.
+
 ## 2026-12-28: skill "Bản đồ 3D chung cư" làm từ web, chạy thử thật 3 job
 
 **User yêu cầu:** khách chọn kiểu video BĐS trên web, sửa prompt mẫu, gửi ảnh; server dựng video không dùng AI. Xem ảnh tĩnh và nghe lời đọc, duyệt rồi mới render.
