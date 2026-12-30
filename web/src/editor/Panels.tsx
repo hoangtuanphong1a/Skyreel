@@ -17,10 +17,10 @@ import { Inspector } from './inspector/Inspector'
 
 /* ---------- khung chung ---------- */
 
-export function Pane({ head, children, className }: { head: ReactNode; children: ReactNode; className?: string }) {
+export function Pane({ head, children, className, tall }: { head: ReactNode; children: ReactNode; className?: string; tall?: boolean }) {
   return (
     <section className={cx('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface', className)}>
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-2 text-xs text-fg-2">{head}</div>
+      <div className={cx('flex shrink-0 items-center gap-1 border-b border-line text-xs text-fg-2', tall ? 'h-12 px-1' : 'h-9 px-2')}>{head}</div>
       {children}
     </section>
   )

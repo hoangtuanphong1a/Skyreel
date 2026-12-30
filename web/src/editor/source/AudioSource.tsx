@@ -4,6 +4,7 @@ import { addMediaFile, deleteMedia, listMedia, openMedia, useMediaFiles, type Me
 import type { AudioItem } from '../../api/types'
 import { useT } from '../../i18n'
 import { cx } from '../../lib/format'
+import { Segmented } from '../inspector/fields'
 import { useEditor } from '../store'
 import { addSound, setAudio } from './actions'
 import { lengthOf, MediaDrop, useMediaErrors } from './VideoSource'
@@ -94,8 +95,14 @@ function Group({ track, title, items }: { track: AudioItem['track']; title: stri
 
 export function AudioSource() {
   const { t } = useT()
+  const duck = useEditor((s) => !!s.project?.duck)
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-2.5">
+      <section className="flex flex-col gap-1.5">
+        <Segmented label={t('src.duck')} value={duck ? 'on' : 'off'} onChange={(v) => useEditor.getState().apply((p) => ({ ...p, duck: v === 'on' }), 'Tự hạ nhạc')}
+          options={[{ value: 'off', label: t('common.off') }, { value: 'on', label: t('common.on') }]} />
+        <p className="text-[11px] leading-snug text-fg-3">{t('src.duckHint')}</p>
+      </section>
       <Group track="music" title={t('src.music')} items={MUSIC} />
       <Group track="voice" title={t('src.voice')} items={VOICES} />
     </div>

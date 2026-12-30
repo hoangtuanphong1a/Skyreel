@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { useUi } from './uiStore'
 
 /** Kiểu bố cục editor theo bề rộng màn hình (spec mục 10). */
 export type LayoutMode = 'full' | 'narrow' | 'drawer' | 'small'
@@ -64,6 +65,12 @@ interface LayoutState extends Saved {
 }
 
 const DEFAULTS: Saved = { left: null, right: null, timeline: null, leftOpen: true, rightOpen: true }
+
+/** Mở một tab ở cột trái, kể cả khi cột đang ẩn hoặc đang là ngăn kéo ở màn hẹp. */
+export function openSource(p: Parameters<ReturnType<typeof useUi.getState>['set']>[0]) {
+  useLayout.setState({ leftOpen: true })
+  useUi.getState().set({ ...p, drawer: modeFor(window.innerWidth) === 'drawer' ? 'left' : null })
+}
 
 /** Kích thước panel người dùng đã kéo, lưu localStorage. */
 export const useLayout = create<LayoutState>()(

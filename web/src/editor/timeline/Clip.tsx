@@ -1,4 +1,4 @@
-import { ArrowsHorizontal, ArrowsIn, ArrowsOut, CurrencyCircleDollar, FilmStrip, GlobeHemisphereEast, ImageSquare, MapPin, Microphone, MusicNote, Path, PersonSimpleWalk, Polygon, TextT } from '@phosphor-icons/react'
+import { ArrowsHorizontal, ArrowsIn, ArrowsOut, CurrencyCircleDollar, FilmStrip, GlobeHemisphereEast, ImageSquare, MapPin, Microphone, MusicNote, Path, Pause, PersonSimpleWalk, Polygon, Rewind, Smiley, Sparkle, TextT } from '@phosphor-icons/react'
 import { useEffect, useState, type PointerEvent as RPointerEvent } from 'react'
 import { getAssetUrl } from '../../api/assets'
 import { useMediaFiles } from '../../api/media'
@@ -7,6 +7,7 @@ import { useT, type Key } from '../../i18n'
 import { esriSnapshot } from '../../lib/esri'
 import { cx } from '../../lib/format'
 import { altitudeProfile } from '../camera'
+import { isPlain, sourceAt } from '../preview/visual'
 
 export type ClipItem = Scene | Overlay | TextItem | AudioItem
 export type DragMode = 'move' | 'start' | 'end'
@@ -25,6 +26,7 @@ const MOTION: Record<PhotoMotion, { key: Key; Icon: typeof ArrowsIn }> = {
   pullOut: { key: 'editor.motion.pullOut', Icon: ArrowsOut },
   pan: { key: 'editor.motion.pan', Icon: ArrowsHorizontal },
   flyThrough: { key: 'editor.motion.flyThrough', Icon: PersonSimpleWalk },
+  still: { key: 'editor.motion.still', Icon: Pause },
 }
 
 export function useAssetUrl(id: string) {
@@ -70,7 +72,7 @@ function PhotoBody({ scene }: { scene: Extract<Scene, { kind: 'photo' }> }) {
     {url
       ? <div aria-hidden className="absolute inset-x-0 bottom-0 top-5 bg-[length:auto_100%] bg-repeat-x opacity-85" style={{ backgroundImage: `url("${url}")` }} />
       : <div aria-hidden className="absolute inset-x-1 bottom-1 top-5 flex items-center justify-center gap-1 rounded-[3px] border border-dashed border-[rgb(255_255_255/0.25)] text-[10px] opacity-80"><ImageSquare size={12} />{t('editor.needsPhoto')}</div>}
-    <span className="relative z-[2] flex items-center gap-1 px-1.5 pt-1 [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]"><m.Icon size={12} />{tc(scene.label)}, {t(m.key)}</span>
+    <span className="relative z-[2] flex items-center gap-1 px-1.5 pt-1 [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]"><m.Icon size={12} />{tc(scene.label)}, {t(m.key)}{!isPlain(scene.look) && <Sparkle size={11} />}</span>
   </>
 }
 
@@ -82,22 +84,22 @@ function VideoBody({ scene, width, height }: { scene: VideoScene; width: number;
   return <>
     <div aria-hidden className="absolute inset-x-0 bottom-0 top-5 flex overflow-hidden">
       {Array.from({ length: n }, (_, i) => {
-        const at = scene.in + Math.min(1, ((i + 0.5) * tile) / width) * scene.duration * scene.speed
+        const at = sourceAt(scene, Math.min(1, ((i + 0.5) * tile) / width) * scene.duration)
         return <img key={i} src={list![Math.min(list!.length - 1, Math.floor((at / scene.srcDur) * list!.length))]} alt="" draggable={false} style={{ width: tile }} className="h-full shrink-0 object-cover" />
       })}
     </div>
     <span className={cx('relative z-[2] flex items-center gap-1 px-1.5 pt-1', live?.state === 'error' && 'text-danger')}>
-      <FilmStrip size={12} className="shrink-0" />{scene.label}{scene.speed !== 1 && ` ${scene.speed}x`}
+      <FilmStrip size={12} className="shrink-0" />{scene.label}{scene.speed !== 1 && ` ${scene.speed}x`}{scene.reverse && <Rewind size={12} />}{!isPlain(scene.look) && <Sparkle size={11} />}
     </span>
   </>
 }
 
 function LayerBody({ item }: { item: Overlay | TextItem | AudioItem }) {
-  const { tc } = useT()
+  const { t, tc } = useT()
   let Icon = TextT
   let label = ''
   if ('geojson' in item) { Icon = item.kind === 'route' ? Path : item.kind === 'pin' ? MapPin : Polygon; label = item.name }
-  else if ('text' in item) { Icon = item.kind === 'price' ? CurrencyCircleDollar : TextT; label = item.text }
+  else if ('text' in item) { Icon = item.kind === 'price' ? CurrencyCircleDollar : item.kind === 'sticker' ? Smiley : TextT; label = item.text || t('insp.sticker') }
   else { Icon = item.track === 'voice' ? Microphone : MusicNote; label = item.label }
   return <span className="relative z-[2] flex h-full items-center gap-1 px-1.5"><Icon size={12} className="shrink-0" />{tc(label)}</span>
 }

@@ -2,6 +2,15 @@
 
 Mỗi ngày một mục, mới nhất ở trên. Mỗi mục: đã thử gì, kết quả (đã chạy thật hay chỉ là giả định), bài học, sửa skill chỗ nào.
 
+## 2026-12-30 (khuya, đợt hai): thêm bốn nhóm công cụ cho editor
+
+- User thấy ít công cụ sửa. Đã thêm: 9 bộ lọc màu và chỉnh sáng, tương phản, rực, ấm lạnh; phóng, dời, xoay, lật, nền đen, trắng hoặc mờ; 8 kiểu chuyển cảnh; phông, cỡ, màu, viền chữ, 2 kiểu thẻ mới, nhãn dán và logo tải lên; phát ngược, dừng hình, tách tiếng, tốc độ 0,25x đến 4x, tự hạ nhạc, chép và dán.
+- Chạy thật bằng Chrome, tệp thử tự tạo (thanh màu): bấm từng công cụ qua giao diện, xuất 1080p, so 25 khung xem trước với khung MP4 cùng thời điểm. Vị trí, màu, 8 kiểu chuyển cảnh, xoay, lật, 0,25x và 4x đều trùng.
+- Lỗi tìm ra khi so và đã sửa: nhãn dán vừa thêm bị vô hình vì playhead đứng đúng lúc bắt đầu hiện; nền mờ lúc xem trước nhoè rộng và tối mép hơn bản xuất; chữ hiện nhanh hơn bản xuất; ở màn 1100 px bấm Hiệu ứng không mở cột trái.
+- Lệch nhỏ còn lại: giữa chỗ "Qua đen", bản xuất tối hơn xem trước một chút.
+- Tham khảo từ các bộ vừa tải: `video-use` (số màu của kiểu Ấm và Rõ nét), `ffmpeg-skill` (danh sách công cụ nên có), `hyperframes` (danh mục chuyển cảnh), `autoclip`. Không chép mã.
+- Chưa kiểm: video quay bằng điện thoại, video HDR, tệp lớn, Edge, Safari; phát ngược lúc xem trước có thể giật; tiếng chỉ kiểm bằng số đo, chưa ai nghe.
+
 ## 2026-12-30 (khuya): editor cắt ghép video và xuất MP4 thật
 
 - User muốn menu "Chỉnh sửa" trên header mở cửa sổ sửa video dùng được thật. Lúc đầu làm nhầm thành trang mới; user chỉ ra là phải dùng editor kiểu CapCut đã có ở `/du-an/:id/sua`. Đã bỏ trang mới, đưa hết vào editor cũ.

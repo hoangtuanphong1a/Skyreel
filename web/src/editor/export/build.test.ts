@@ -54,3 +54,19 @@ it('nói rõ vì sao chưa xuất được', () => {
   expect(keys({ texts: Array.from({ length: 21 }, (_, i) => text({ id: 't' + i })) })).toEqual(['texts'])
   expect(keys({ scenes: [video('a', { duration: 601 })] })).toEqual(['long'])
 })
+
+it('màu, khung hình, nền, chuyển cảnh, phát ngược và hạ nhạc đi theo bản xuất', () => {
+  const { edit } = buildEdit(project({
+    scenes: [
+      video('a', { reverse: true, look: { preset: 'mono', strength: 1, bright: 0, contrast: 0, sat: 0, warm: 0 } }),
+      video('b', { start: 2, backdrop: 'blur', place: { zoom: 1.5, x: 0.1, y: 0, rotate: 90 }, trans: { kind: 'fade', duration: 0.6 } }),
+    ],
+    audio: [music({ duration: 4 }), music({ id: 'v', track: 'voice', mediaId: 'm4', start: 1, duration: 1 })], duck: true,
+  }), { m1: { width: 1920, height: 1080 } }, on, '1080p')
+  expect(edit.clips[0]).toMatchObject({ reverse: true })
+  expect(edit.clips[0].color).toHaveLength(12)
+  expect(edit.clips[0].trans).toBeUndefined()
+  expect(edit.clips[1]).toMatchObject({ backdrop: 'blur', box: { x: 0.1, rotate: 90 }, trans: { kind: 'fade', duration: 0.6 } })
+  expect(edit.audio[0].dips).toEqual([[1, 2]])
+  expect(edit.audio[1].dips).toBeUndefined()
+})

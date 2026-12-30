@@ -1,12 +1,13 @@
-import { ArrowsHorizontal, ArrowsIn, ArrowsOut, ImageSquare, PersonSimpleWalk } from '@phosphor-icons/react'
+import { ArrowsHorizontal, ArrowsIn, ArrowsOut, ImageSquare, Pause, PersonSimpleWalk } from '@phosphor-icons/react'
 import type { PhotoMotion, PhotoScene } from '../../api/types'
 import { useT } from '../../i18n'
 import { useEditor } from '../store'
 import { useAssetUrl } from '../timeline/Clip'
 import { Head, NumField, Section, Segmented, TextField } from './fields'
+import { VisualProps } from './VisualProps'
 
 const MOTIONS: { value: PhotoMotion; Icon: typeof ArrowsIn }[] = [
-  { value: 'pushIn', Icon: ArrowsIn }, { value: 'pullOut', Icon: ArrowsOut }, { value: 'pan', Icon: ArrowsHorizontal }, { value: 'flyThrough', Icon: PersonSimpleWalk },
+  { value: 'pushIn', Icon: ArrowsIn }, { value: 'pullOut', Icon: ArrowsOut }, { value: 'pan', Icon: ArrowsHorizontal }, { value: 'flyThrough', Icon: PersonSimpleWalk }, { value: 'still', Icon: Pause },
 ]
 
 export function PhotoSceneProps({ scene }: { scene: PhotoScene }) {
@@ -27,8 +28,9 @@ export function PhotoSceneProps({ scene }: { scene: PhotoScene }) {
       <Section>
         <Segmented label={t('insp.photo.motion')} cols={2} value={scene.motion} onChange={(v) => upd(ref, { motion: v }, 'Đổi chuyển động')}
           options={MOTIONS.map(({ value, Icon }) => ({ value, label: t(`insp.motion.${value}`), icon: <Icon size={14} /> }))} />
-        <NumField label={t('insp.photo.speed')} value={scene.speed} min={0.5} max={2} step={0.1} unit="×" onCommit={(v) => upd(ref, { speed: v }, 'Đổi tốc độ')} />
+        {scene.motion !== 'still' && <NumField label={t('insp.photo.speed')} value={scene.speed} min={0.5} max={2} step={0.1} unit="×" onCommit={(v) => upd(ref, { speed: v }, 'Đổi tốc độ')} />}
       </Section>
+      <VisualProps scene={scene} />
     </>
   )
 }

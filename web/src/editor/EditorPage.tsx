@@ -58,6 +58,8 @@ function useShortcuts(enabled: boolean) {
         undo: ed.undo,
         redo: ed.redo,
         duplicateSelected: ed.duplicateSelected,
+        copySelected: ed.copySelected,
+        paste: ed.paste,
         zoomIn: () => ed.setZoom(ed.zoom * 1.25),
         zoomOut: () => ed.setZoom(ed.zoom / 1.25),
         keyframe: () => { setKeyframeHere() },
@@ -91,6 +93,7 @@ const SHORTCUTS: [string, Key][] = [
   ['Ctrl+Z', 'editor.keys.undo'],
   ['Ctrl+Shift+Z', 'editor.keys.redo'],
   ['Ctrl+D', 'editor.keys.dup'],
+  ['Ctrl+C / Ctrl+V', 'editor.keys.copy'],
   ['+ / -', 'editor.keys.zoom'],
 ]
 
@@ -149,7 +152,7 @@ export default function EditorPage() {
     useEditor.getState().load(id)
     return () => {
       useEditor.getState().reset()
-      useUi.getState().set({ exportOpen: false, fullPreview: false, shortcutsOpen: false, drawer: null })
+      useUi.getState().set({ exportOpen: false, fullPreview: false, shortcutsOpen: false, drawer: null, draft: null })
     }
   }, [id])
 

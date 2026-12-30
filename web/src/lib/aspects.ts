@@ -14,6 +14,11 @@ export function aspectInfo(a: Aspect): AspectInfo {
   return ASPECTS.find((x) => x.value === a) ?? ASPECTS[0]
 }
 
+/** rộng / cao */
+export const ratioOf = (a: Aspect) => { const { w, h } = aspectInfo(a); return w / h }
+/** Cỡ khung ở 1080p, khớp EDIT_SIZES trên máy chủ. */
+export const frameSize = (a: Aspect): [number, number] => { const { w, h } = aspectInfo(a), k = 1080 / Math.min(w, h); return [Math.round(w * k), Math.round(h * k)] }
+
 /** Kích thước lớn nhất vừa hộp maxW x maxH, giữ tỉ lệ. */
 export function fitAspect(a: Aspect, maxW: number, maxH: number): { width: number; height: number } {
   const { w, h } = aspectInfo(a)

@@ -48,8 +48,8 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const roundTo = (v: number, step: number) => { const d = (String(step).split('.')[1] ?? '').length; return Number(v.toFixed(d)) }
 
 /** Số có thanh trượt + ô nhập. Thanh trượt xem trước tại chỗ, ghi khi thả tay. */
-export function NumField({ label: name, value, min, max, step = 1, unit, onCommit, slider = true }: {
-  label: string; value: number; min: number; max: number; step?: number; unit?: string; onCommit(v: number): void; slider?: boolean
+export function NumField({ label: name, value, min, max, step = 1, unit, onCommit, onLive, slider = true }: {
+  label: string; value: number; min: number; max: number; step?: number; unit?: string; onCommit(v: number): void; /** giá trị khi đang kéo, null khi thả */ onLive?(v: number | null): void; slider?: boolean
 }) {
   const id = useId()
   const [draft, setDraft] = useState(String(roundTo(value, step)))
@@ -62,13 +62,13 @@ export function NumField({ label: name, value, min, max, step = 1, unit, onCommi
     setDraft(String(v))
     if (Math.abs(v - value) > 1e-9) onCommit(v)
   }
-  const endSlide = () => { if (slide !== null) { commit(slide); setSlide(null) } }
+  const endSlide = () => { if (slide !== null) { commit(slide); setSlide(null); onLive?.(null) } }
   return (
     <div className="flex items-center gap-2">
       <label htmlFor={id} className={label}>{name}</label>
       {slider && (
         <input type="range" aria-hidden tabIndex={-1} min={min} max={max} step={step} value={slide ?? value}
-          onChange={(e) => { const v = Number(e.target.value); setSlide(v); setDraft(String(v)) }}
+          onChange={(e) => { const v = Number(e.target.value); setSlide(v); setDraft(String(v)); onLive?.(v) }}
           onPointerUp={endSlide} onKeyUp={endSlide} onBlur={endSlide}
           className="min-w-0 flex-1 accent-[var(--accent)]" />
       )}
@@ -94,7 +94,7 @@ export function Segmented<T extends string>({ label: name, value, options, onCha
           <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => o.value !== value && onChange(o.value)}
             className={cx('flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border px-1.5 text-[11.5px]',
               o.value === value ? 'border-accent bg-accent-soft text-fg' : 'border-line text-fg-2 hover:border-line-strong hover:text-fg')}>
-            {o.icon}{o.label}
+            {o.icon}<span className="truncate">{o.label}</span>
           </button>
         ))}
       </div>
@@ -144,3 +144,5 @@ export function TimingFields({ refItem }: { refItem: ItemRef }) {
 }
 
 export const PALETTE = ['#03045e', '#0077b6', '#00b4d8', '#90e0ef', '#caf0f8']
+/** Màu cho chữ và thẻ trong video của khách, rộng hơn bảng màu giao diện. */
+export const VIDEO_COLORS = [...PALETTE, '#f7fbfd', '#05070b', '#ffd60a', '#ff8a00', '#e5383b', '#2a9d5c']

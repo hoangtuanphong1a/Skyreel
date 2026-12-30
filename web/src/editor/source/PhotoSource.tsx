@@ -55,7 +55,7 @@ export function PhotoSource() {
   const reload = useCallback(() => { listAssets(project.id).then(setAssets) }, [project.id])
   useEffect(reload, [reload])
 
-  const used = new Set(project.scenes.flatMap((s) => (s.kind === 'photo' && s.assetId ? [s.assetId] : [])))
+  const used = new Set([...project.scenes.flatMap((s) => (s.kind === 'photo' && s.assetId ? [s.assetId] : [])), ...project.texts.flatMap((x) => (x.assetId ? [x.assetId] : []))])
 
   const upload = async (files: File[]) => {
     for (const f of files) {

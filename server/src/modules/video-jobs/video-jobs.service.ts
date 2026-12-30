@@ -11,7 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { PrismaService } from '../prisma/prisma.service';
 import { AgentsService } from './agents';
-import { editArgs, editFrame, editSeconds, parseEdit, probeMedia, type EditSpec } from './cat-ghep';
+import { editArgs, editFrame, editSeconds, parseEdit, probeMedia, reverseFrames, type EditPlan, type EditSpec, type EditSrc } from './cat-ghep';
 import { CreditsService } from './credits';
 import { detectSkill, stillsFromManifest } from './prompt-parser';
 import { prepare, renderFinal, type BanDo3dSetup, type Runner } from './skills/ban-do-3d/pipeline';
@@ -149,24 +149,22 @@ export class VideoJobsService implements OnModuleInit {
         try { return await this.probeMedia(path); } catch { throw new BadRequestException(`Không đọc được ${what}`); }
       };
       const seen = new Map<string, Awaited<ReturnType<typeof probeMedia>>>();
-      const audio: boolean[] = [];
-      for (const [i, c] of edit.clips.entries()) {
-        const key = 'job' in c.src ? c.src.job : String(c.src.file) + '#';
+      const nameOf = (src: EditSrc) => ('job' in src ? 'video nguồn' : `"${label(src.file)}"`);
+      const open = async (src: EditSrc) => {
+        const key = 'job' in src ? src.job : String(src.file) + '#';
         let info = seen.get(key);
         if (!info) {
-          let path: string, what: string;
-          if ('job' in c.src) {
-            if ((await this.getOwned(userId, c.src.job)).status !== VideoJobStatus.DONE) throw new BadRequestException('Video nguồn chưa xong');
-            path = await this.fileOf(userId, c.src.job, 'output.mp4');
-            what = 'video nguồn';
-          } else {
-            path = files[c.src.file].path;
-            what = `"${label(c.src.file)}"`;
-          }
-          info = await read(path, what);
-          if (!info.video) throw new BadRequestException(`${what} không phải ${c.motion ? 'ảnh' : 'video'}`);
+          if ('job' in src && (await this.getOwned(userId, src.job)).status !== VideoJobStatus.DONE) throw new BadRequestException('Video nguồn chưa xong');
+          info = await read('job' in src ? await this.fileOf(userId, src.job, 'output.mp4') : files[src.file].path, nameOf(src));
           seen.set(key, info);
         }
+        return info;
+      };
+      const audio: boolean[] = [], matrix: string[] = [];
+      for (const [i, c] of edit.clips.entries()) {
+        const info = await open(c.src);
+        if (!info.video) throw new BadRequestException(`${nameOf(c.src)} không phải ${c.motion ? 'ảnh' : 'video'}`);
+        matrix.push(info.matrix);
         if (c.motion) { audio.push(false); continue; } // ảnh tĩnh, dài bao nhiêu cũng được
         if (info.duration > 0) c.out = Math.min(c.out, info.duration);
         if (c.out - c.in < 0.05) throw new BadRequestException(`Đoạn ${i + 1} nằm ngoài video nguồn`);
@@ -177,11 +175,11 @@ export class VideoJobsService implements OnModuleInit {
         if (!info.video || info.width > w * 2 || info.height > h * 2) throw new BadRequestException(`Chữ ${i + 1} quá lớn so với khung`);
       }
       for (const a of edit.audio) {
-        if (!(await read(files[a.file].path, `"${label(a.file)}"`)).audio) throw new BadRequestException(`"${label(a.file)}" không có tiếng`);
+        if (!(await open(a)).audio) throw new BadRequestException(`${nameOf(a)} không có tiếng`);
       }
 
       const job = await this.prisma.videoJob.create({
-        data: { userId, prompt: (name || '').trim().slice(0, 120) || 'Video cắt ghép', style: 'cat-ghep', images: [], spec: { edit, audio } as unknown as Prisma.InputJsonValue },
+        data: { userId, prompt: (name || '').trim().slice(0, 120) || 'Video cắt ghép', style: 'cat-ghep', images: [], spec: { edit, audio, matrix } as unknown as Prisma.InputJsonValue },
       });
       const src = join(this.dir(job.id), 'nguon');
       mkdirSync(src, { recursive: true });
@@ -199,16 +197,17 @@ export class VideoJobsService implements OnModuleInit {
   }
 
   private async runEdit(j: VideoJob) {
-    const id = j.id, d = this.dir(id), { edit, audio } = j.spec as unknown as { edit: EditSpec; audio: boolean[] };
-    const file = (i: number) => join(d, 'nguon', String(i)), total = editSeconds(edit.clips);
+    const id = j.id, d = this.dir(id), { edit, audio, matrix } = j.spec as unknown as { edit: EditSpec; audio: boolean[]; matrix?: string[] };
+    const at = (src: EditSrc) => ('job' in src ? join(this.dir(src.job), 'output.mp4') : join(d, 'nguon', String(src.file))), total = editSeconds(edit.clips);
     const [width, height] = editFrame(edit);
     try {
       await this.set(id, { status: VideoJobStatus.RUNNING, step: 'Ghép video', progress: 1, error: null });
+      const clips: EditPlan['clips'] = edit.clips.map((c, i) => ({ ...c, path: at(c.src), audio: audio[i], matrix: matrix?.[i] }));
+      for (const [i, c] of clips.entries()) if (c.reverse) c.frames = await reverseFrames(c, join(d, 'nguon', `nguoc-${i}`), width, height);
       const args = editArgs({
-        width, height,
-        clips: edit.clips.map((c, i) => ({ ...c, path: 'job' in c.src ? join(this.dir(c.src.job), 'output.mp4') : file(c.src.file), audio: audio[i] })),
-        texts: edit.texts.map((t) => ({ ...t, path: file(t.file) })),
-        audio: edit.audio.map((t) => ({ ...t, path: file(t.file) })),
+        width, height, clips,
+        texts: edit.texts.map((t) => ({ ...t, path: at(t) })),
+        audio: edit.audio.map((t) => ({ ...t, path: at(t) })),
       }, join(d, 'dang-ghep.mp4'));
       await new Promise<void>((ok, fail) => {
         const p = spawn('ffmpeg', ['-y', '-v', 'error', ...args], { cwd: d });

@@ -4,7 +4,7 @@ import { cx } from '../../lib/format'
 import { useEditor } from '../store'
 import { addCard } from './actions'
 
-const STYLES: CardStyle[] = ['tilt', 'pin', 'bare']
+const STYLES: CardStyle[] = ['tilt', 'box', 'strip', 'bare', 'pin']
 
 /** Hình mẫu nhỏ của từng kiểu thẻ, vẽ bằng CSS giống thẻ trên khung xem. */
 function Sample({ style, text }: { style: CardStyle; text: string }) {
@@ -14,6 +14,8 @@ function Sample({ style, text }: { style: CardStyle; text: string }) {
       <span className="size-4 rounded-full bg-accent" />{text}
     </span>
   )
+  if (style === 'box') return <span className="rounded-[4px] bg-accent px-2 py-1 text-[11px] font-bold text-accent-fg shadow">{text}</span>
+  if (style === 'strip') return <span className="rounded-[3px] bg-[rgb(5_7_11/0.72)] px-2 py-1 text-[11px] font-semibold text-white">{text}</span>
   return <span className="text-[13px] font-bold text-white [text-shadow:0_1px_4px_rgb(0_0_0/0.7)]">{text}</span>
 }
 

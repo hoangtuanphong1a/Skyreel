@@ -84,6 +84,13 @@ export function setAudio(p: Project, track: AudioItem['track'], source: string, 
   return { ...p, audio: [...p.audio, item] }
 }
 
+/** Nhãn dán: biểu tượng có sẵn hoặc ảnh khách tải lên. */
+export function addSticker(p: Project, what: { text: string } | { assetId: string }, t: number): { project: Project; id: string } {
+  const id = uid('it_')
+  const item: TextItem = { id, kind: 'sticker', text: '', ...what, style: 'bare', enter: 'pop', color: '#00b4d8', anchor: { type: 'screen', x: 0.5, y: 0.4 }, ...layerWindow(p, t) }
+  return { project: { ...p, texts: [...p.texts, item] }, id }
+}
+
 /** Thẻ số liệu mới theo kiểu thẻ; kiểu ghim gắn vào vị trí dự án trên bản đồ. */
 export function addCard(p: Project, style: TextItem['style'], text: string, t: number): { project: Project; id: string } {
   const id = uid('it_')

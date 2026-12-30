@@ -55,7 +55,7 @@ it('K trên cảnh ảnh không làm gì', () => {
 
 it('phím Home/End', () => {
   const jump = vi.fn()
-  const api = { togglePlay() {}, splitSelected() {}, removeSelected() {}, undo() {}, redo() {}, duplicateSelected() {}, zoomIn() {}, zoomOut() {}, keyframe() {}, step() {}, jump }
+  const api = { togglePlay() {}, splitSelected() {}, removeSelected() {}, undo() {}, redo() {}, duplicateSelected() {}, copySelected() {}, paste() {}, zoomIn() {}, zoomOut() {}, keyframe() {}, step() {}, jump }
   handleKey(new KeyboardEvent('keydown', { key: 'End' }), api)
   handleKey(new KeyboardEvent('keydown', { key: 'Home' }), api)
   expect(jump.mock.calls).toEqual([['end'], ['start']])

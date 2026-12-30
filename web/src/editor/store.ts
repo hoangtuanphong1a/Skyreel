@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { getProject, saveProject } from '../api/projects'
 import type { CameraKey, Project } from '../api/types'
-import { duplicateItem, findItem, normalize, projectDuration, removeItems, sceneAt, splitAt, type ItemRef } from './timeline'
+import { duplicateItem, findItem, itemsOf, normalize, pasteItems, projectDuration, removeItems, sceneAt, splitAt, type ItemRef } from './timeline'
 
 const HISTORY = 100
 const AUTOSAVE_MS = 800
@@ -12,6 +12,7 @@ interface EditorState {
   future: Project[]
   lastLabel: string
   selection: ItemRef[]
+  clipboard: { track: ItemRef['track']; item: ReturnType<typeof itemsOf>[number] }[]
   landingSelected: boolean
   playhead: number
   playing: boolean
@@ -44,6 +45,9 @@ interface EditorState {
   updateItem(ref: ItemRef, patch: Record<string, unknown>, label?: string): void
   removeSelected(): void
   duplicateSelected(): void
+  copySelected(): void
+  /** dán vào chỗ playhead */
+  paste(): void
   /** Cắt tại playhead: thứ đang chọn, playhead không nằm trên thứ đang chọn thì cắt cảnh ở playhead. */
   splitSelected(): void
   /** Đặt ảnh bìa nếu dự án chưa có; không tính là một bước hoàn tác. */
@@ -53,7 +57,7 @@ interface EditorState {
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 
 const initial = {
-  project: null, past: [], future: [], lastLabel: '', selection: [], landingSelected: false, playhead: 0, playing: false,
+  project: null, past: [], future: [], lastLabel: '', selection: [], clipboard: [] as EditorState['clipboard'], landingSelected: false, playhead: 0, playing: false,
   zoom: 80, hud: true, safeArea: false, snapping: true, saveState: 'saved' as const, loadError: null, loading: false,
 }
 
@@ -188,6 +192,18 @@ export const useEditor = create<EditorState>()((set, get) => {
     duplicateSelected() {
       const sel = get().selection
       if (sel.length) get().apply((p) => sel.reduce((acc, r) => duplicateItem(acc, r), p), 'Nhân bản')
+    },
+    copySelected() {
+      const { selection, project } = get()
+      const list = selection.flatMap((r) => { const item = project && findItem(project, r); return item ? [{ track: r.track, item }] : [] })
+      if (list.length) set({ clipboard: list.sort((a, b) => a.item.start - b.item.start) })
+    },
+    paste() {
+      const { clipboard, playhead } = get()
+      if (!clipboard.length) return
+      let refs: ItemRef[] = []
+      get().apply((p) => { const r = pasteItems(p, clipboard, playhead); refs = r.refs; return r.project }, 'Dán')
+      get().select(refs)
     },
     splitSelected() {
       const { selection, playhead, project } = get()

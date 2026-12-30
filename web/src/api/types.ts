@@ -23,19 +23,39 @@ export interface MapScene extends Timed {
   label: string
 }
 
-export type PhotoMotion = 'pushIn' | 'pullOut' | 'pan' | 'flyThrough'
+export type PhotoMotion = 'pushIn' | 'pullOut' | 'pan' | 'flyThrough' | 'still'
 
-export interface PhotoScene extends Timed {
+export type LookId = 'none' | 'warm' | 'cool' | 'crisp' | 'vivid' | 'film' | 'bright' | 'mono' | 'sepia' | 'night'
+/** Màu của một cảnh: kiểu có sẵn (độ đậm 0..1) cộng chỉnh tay (-1..1). */
+export interface Look { preset: LookId; strength: number; bright: number; contrast: number; sat: number; warm: number }
+/** Phóng, dời (theo phần của khung), xoay (độ), lật hình trong khung. */
+export interface Placement { zoom: number; x: number; y: number; rotate: number; flipH?: boolean; flipV?: boolean }
+export type Backdrop = 'black' | 'white' | 'blur'
+export type TransKind = 'fade' | 'black' | 'white' | 'slide' | 'up' | 'wipe' | 'zoom' | 'circle'
+
+/** Công cụ hình dùng chung cho cảnh ảnh và cảnh video. */
+interface Styled {
+  look?: Look
+  place?: Placement
+  /** nền quanh hình khi hình không phủ kín khung */
+  backdrop?: Backdrop
+  /** chuyển cảnh từ cảnh trước, chạy trong những giây đầu của cảnh này */
+  trans?: { kind: TransKind; duration: number }
+}
+
+export interface PhotoScene extends Timed, Styled {
   kind: 'photo'
   /** rỗng = chỗ trống chờ thả ảnh */
   assetId: string
   motion: PhotoMotion
   speed: number
+  /** mặc định cover */
+  fit?: 'contain' | 'cover'
   label: string
 }
 
 /** Đoạn cắt từ một video có sẵn. Phần lấy là [in, in + duration * speed] giây của video gốc. */
-export interface VideoScene extends Timed {
+export interface VideoScene extends Timed, Styled {
   kind: 'video'
   mediaId: string
   in: number
@@ -44,6 +64,8 @@ export interface VideoScene extends Timed {
   speed: number
   volume: number
   fit: 'contain' | 'cover'
+  /** phát ngược, không có tiếng */
+  reverse?: boolean
   label: string
 }
 
@@ -61,16 +83,28 @@ export interface Overlay extends Timed {
 }
 
 export type TextAnchor = { type: 'geo'; at: LngLat } | { type: 'screen'; x: number; y: number }
-export type CardStyle = 'tilt' | 'pin' | 'bare'
+export type CardStyle = 'tilt' | 'pin' | 'bare' | 'box' | 'strip'
+export type FontId = 'sans' | 'serif' | 'script' | 'mono'
 
 export interface TextItem extends Timed {
-  kind: 'title' | 'stat' | 'price' | 'cta'
+  /** sticker: text là hình biểu tượng, hoặc rỗng nếu dùng ảnh tải lên */
+  kind: 'title' | 'stat' | 'price' | 'cta' | 'sticker'
   text: string
   sub?: string
   anchor: TextAnchor
   color: string
   style: CardStyle
   enter: 'pop' | 'slide' | 'fade'
+  font?: FontId
+  /** hệ số phóng, 1 = cỡ gốc */
+  size?: number
+  /** màu chữ; để trống thì tự chọn theo nền */
+  ink?: string
+  outline?: boolean
+  /** độ */
+  rotate?: number
+  /** ảnh của nhãn dán */
+  assetId?: string
 }
 
 export interface AudioItem extends Timed {
@@ -104,6 +138,8 @@ export interface Project {
   overlays: Overlay[]
   texts: TextItem[]
   audio: AudioItem[]
+  /** hạ nhạc nền khi có giọng đọc */
+  duck?: boolean
   landing: Landing | null
   coverAssetId?: string
   /** ảnh bìa lấy từ video đầu tiên (data URL nhỏ) */

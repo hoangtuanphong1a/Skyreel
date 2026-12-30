@@ -122,7 +122,7 @@ describe('VideoJobsService: cắt ghép', () => {
   const clip = (src: object) => ({ src, in: 0, out: 1, speed: 1, volume: 1, fit: 'contain' });
   const sound = { file: 1, start: 0, duration: 5, in: 0, volume: 0.4, fadeIn: 0, fadeOut: 0, loop: true };
   const edit = (over: object) => JSON.stringify({ size: '9:16', res: '1080p', clips: [clip({ file: 0 })], texts: [], audio: [], ...over });
-  const video = { duration: 3, video: true, audio: true, width: 1080, height: 1920 };
+  const video = { duration: 3, video: true, audio: true, width: 1080, height: 1920, matrix: 'bt709' };
   function files(...names: string[]) {
     const d = mkdtempSync(join(tmpdir(), 'tai-len-'));
     return names.map((n) => { writeFileSync(join(d, n), n); return { path: join(d, n), originalname: n, size: n.length } as Express.Multer.File; });

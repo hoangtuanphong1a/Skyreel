@@ -1,6 +1,6 @@
 import { CircleNotch, FilmSlate, Plus, Trash, UploadSimple, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { addMediaFile, addMediaJob, deleteMedia, listMedia, MediaError, openMedia, useMediaFiles, type MediaFile, type MediaKind } from '../../api/media'
+import { addMediaFile, addMediaJob, deleteMedia, listMedia, mediaIdsOf, MediaError, openMedia, useMediaFiles, type MediaFile, type MediaKind } from '../../api/media'
 import { jobName, listJobs, type VideoJob } from '../../api/videoJobs'
 import { useT } from '../../i18n'
 import { cx } from '../../lib/format'
@@ -88,7 +88,7 @@ export function VideoSource() {
   const [busy, setBusy] = useState<string | null>(null)
   const fail = useMediaErrors()
 
-  const used = new Set(project.scenes.flatMap((s) => (s.kind === 'video' ? [s.mediaId] : [])))
+  const used = new Set(mediaIdsOf(project))
   const usedKey = [...used].join()
   const reload = useCallback(() => {
     void listMedia(useEditor.getState().project!).then((l) => { const v = l.filter((m) => m.kind === 'video'); setMine(v); v.forEach((m) => void openMedia(m.id)) })

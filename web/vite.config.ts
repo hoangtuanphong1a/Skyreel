@@ -33,7 +33,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), khuonBanDo()],
   server: {
     port: 5180, strictPort: true, proxy: { '/api': 'http://127.0.0.1:3200' },
-    fs: { allow: ['.', '../engine/trinh-duyet'] },
+    fs: { allow: ['.', '../engine/trinh-duyet', '../engine/styles/ban-do-3d/fonts'] },
   },
   test: {
     environment: 'jsdom',

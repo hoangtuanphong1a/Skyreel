@@ -5,6 +5,8 @@ export interface ShortcutApi {
   undo(): void
   redo(): void
   duplicateSelected(): void
+  copySelected(): void
+  paste(): void
   zoomIn(): void
   zoomOut(): void
   keyframe(): void
@@ -26,6 +28,8 @@ export function handleKey(e: KeyboardEvent, api: ShortcutApi): boolean {
   if (mod && k === 'z') { e.shiftKey ? api.redo() : api.undo(); return true }
   if (mod && k === 'y') { api.redo(); return true }
   if (mod && k === 'd') { api.duplicateSelected(); return true }
+  if (mod && k === 'c') { api.copySelected(); return true }
+  if (mod && k === 'v') { api.paste(); return true }
   if (mod) return false
   if (e.key === ' ') { api.togglePlay(); return true }
   if (k === 's') { api.splitSelected(); return true }

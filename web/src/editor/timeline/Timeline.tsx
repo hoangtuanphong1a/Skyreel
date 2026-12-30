@@ -5,6 +5,8 @@ import { useT, type Key } from '../../i18n'
 import { cx } from '../../lib/format'
 import { useEditor } from '../store'
 import { chapters, findItem, MIN_DUR, moveItem, moveLanding, projectDuration, trimItem, type ItemRef, type Track } from '../timeline'
+import { openSource } from '../layout'
+import { canJoin, transAt } from '../preview/visual'
 import { useUi, type LaneId } from '../uiStore'
 import { Clip, type ClipItem, type DragMode } from './Clip'
 import { packRows, rulerStep, snap, snapRange, timeToX, xToTime } from './geometry'
@@ -98,7 +100,7 @@ function StickyHead({ h, children }: { h: number; children?: ReactNode }) {
 }
 
 export function Timeline() {
-  const { t, num } = useT()
+  const { t, tc, num } = useT()
   const project = useEditor((s) => s.project)!
   const zoom = useEditor((s) => s.zoom)
   const [dropOver, setDropOver] = useState(false)
@@ -356,6 +358,15 @@ export function Timeline() {
                       />
                     )
                   })}
+                  {/* nút chuyển cảnh ở từng chỗ nối; đang kéo clip thì ẩn vì vị trí chưa chốt */}
+                  {r.def.id === 'v1' && !view && !st.locked && project.scenes.map((s, i) => canJoin(project, i) && (
+                    <button key={s.id} type="button" aria-label={t('editor.join', { name: tc(s.label) })} title={t('editor.join', { name: tc(s.label) })} aria-pressed={!!transAt(project, i)}
+                      onClick={() => { useEditor.getState().select([{ track: 'scenes', id: s.id }]); openSource({ sourceTab: 'effects' }) }}
+                      style={{ left: x(s.start) - HEAD_W }}
+                      className="group absolute top-1/2 z-[4] grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center">
+                      <span className={cx('size-3 rotate-45 rounded-[2px] border shadow transition-colors', transAt(project, i) ? 'border-highlight bg-accent' : 'border-line-strong bg-surface group-hover:bg-accent')} />
+                    </button>
+                  ))}
                 </div>
               </div>
             )

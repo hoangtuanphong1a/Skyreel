@@ -1,6 +1,6 @@
 import { handleKey, type ShortcutApi } from './shortcuts'
 
-const mk = (): ShortcutApi => ({ togglePlay: vi.fn(), splitSelected: vi.fn(), removeSelected: vi.fn(), undo: vi.fn(), redo: vi.fn(), duplicateSelected: vi.fn(), zoomIn: vi.fn(), zoomOut: vi.fn(), keyframe: vi.fn(), step: vi.fn() })
+const mk = (): ShortcutApi => ({ togglePlay: vi.fn(), splitSelected: vi.fn(), removeSelected: vi.fn(), undo: vi.fn(), redo: vi.fn(), duplicateSelected: vi.fn(), copySelected: vi.fn(), paste: vi.fn(), zoomIn: vi.fn(), zoomOut: vi.fn(), keyframe: vi.fn(), step: vi.fn() })
 const key = (key: string, o: KeyboardEventInit = {}, target?: EventTarget) => {
   const e = new KeyboardEvent('keydown', { key, ...o })
   if (target) Object.defineProperty(e, 'target', { value: target })

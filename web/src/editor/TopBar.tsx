@@ -13,6 +13,7 @@ import { Tooltip } from '../ui/Tooltip'
 import { useLayout, type Resolved } from './layout'
 import { useEditor } from './store'
 import { chapters } from './timeline'
+import { useSceneTools } from './tools'
 import { useUi } from './uiStore'
 
 function ProjectName() {
@@ -98,6 +99,7 @@ function MenuBar() {
   const nav = useNavigate()
   const ed = useEditor()
   const setUi = useUi((s) => s.set)
+  const tools = useSceneTools()
   const resetLayout = useLayout((s) => s.reset)
   const noSel = !ed.selection.length
   const menus: [Key, MenuItem[]][] = [
@@ -111,7 +113,7 @@ function MenuBar() {
     ]],
     ['editor.menu.scene', [
       { label: t('editor.m.split'), onSelect: ed.splitSelected, disabled: noSel && !ed.project?.scenes.length },
-      { label: t('editor.m.duplicate'), onSelect: ed.duplicateSelected, disabled: noSel },
+      ...tools.map((x): MenuItem => ({ label: x.label, onSelect: x.run, disabled: x.disabled })),
       { label: t('editor.m.delete'), onSelect: ed.removeSelected, disabled: noSel, danger: true },
     ]],
     ['editor.menu.view', [

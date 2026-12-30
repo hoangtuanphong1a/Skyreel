@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { editArgs, parseEdit, probeMedia, type EditPlan, type PhotoMotion } from './cat-ghep';
+import { editArgs, parseEdit, probeMedia, reverseFrames, type EditPlan, type PhotoMotion, type TransKind } from './cat-ghep';
 
 const ok = { size: '9:16', res: '1080p', clips: [{ src: { file: 0 }, in: 0, out: 2, speed: 1, volume: 1, fit: 'contain' }], texts: [], audio: [] };
 const sound = { file: 2, start: 0, duration: 5, in: 0, volume: 0.5, fadeIn: 0.5, fadeOut: 1, loop: true };
@@ -37,6 +37,32 @@ describe('parseEdit', () => {
     ['quá nhiều đoạn', JSON.stringify({ ...ok, clips: Array(41).fill(ok.clips[0]) }), /40 đoạn/],
   ])('từ chối: %s', (_n, raw, msg) => {
     expect(() => parseEdit(raw, 3)).toThrow(msg);
+  });
+});
+
+describe('parseEdit: màu, khung, chuyển cảnh', () => {
+  const c = ok.clips[0], ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+  const box = { w: 1, h: 1, x: 0, y: 0, rotate: 0, flipH: true, flipV: false };
+  it('giữ đủ các công cụ hợp lệ', () => {
+    const second = { ...c, color: ID, box, backdrop: 'blur', reverse: true, trans: { kind: 'fade', duration: 0.5 } };
+    expect(parse({ clips: [c, second] }).clips[1]).toEqual(second);
+  });
+  it.each([
+    ['tốc độ 4x', { speed: 4 }, null], ['tốc độ 0,25x', { speed: 0.25 }, null], ['tốc độ 5x', { speed: 5 }, /Đoạn 2/],
+    ['ma trận màu có chữ', { color: [...ID.slice(1), '1;x'] }, /Màu/], ['ma trận thiếu số', { color: [1] }, /Màu/],
+    ['khung không phải số', { box: { ...box, w: 'iw' } }, /Khung hình/],
+    ['kiểu chuyển cảnh lạ', { trans: { kind: 'constructor', duration: 0.5 } }, /Chuyển cảnh/],
+    ['chuyển cảnh dài hơn cảnh', { trans: { kind: 'fade', duration: 1.9 } }, /Chuyển cảnh/],
+    ['phát ngược quá dài', { reverse: true, out: 70 }, /phát ngược/],
+  ])('%s', (_n, over, msg) => {
+    const run = () => parse({ clips: [c, { ...c, ...over }] });
+    if (msg) expect(run).toThrow(msg); else expect(run).not.toThrow();
+  });
+  it('đoạn đầu không có chuyển cảnh', () => expect(() => parse({ clips: [{ ...c, trans: { kind: 'fade', duration: 0.5 } }] })).toThrow(/Chuyển cảnh/));
+  it('tiếng lấy từ video đã làm, có khoảng hạ nhỏ', () => {
+    const { file: _bỏ, ...rest } = sound;
+    expect(parse({ audio: [{ ...rest, job: 'j1', dips: [[1, 2]] }] }).audio[0]).toEqual({ ...rest, job: 'j1', dips: [[1, 2]] });
+    expect(() => parse({ audio: [{ ...sound, dips: [['0)', 2]] }] })).toThrow(/Âm thanh 1/);
   });
 });
 
@@ -138,6 +164,69 @@ describe('ffmpeg thật', () => {
     ff(...editArgs({ ...base, clips: [{ ...vid, path: f('a.mp4'), volume: 0, fit: 'cover' }] }, f('out.mp4')));
     expect(pixel(0.5, 540, 100)[0]).toBeGreaterThan(200);
     expect(loud(0.2, 0.8)).toBeLessThan(-90);
+  }, 60000);
+
+  const near = (got: number[], want: number[], by = 14) => got.forEach((v, i) => expect(Math.abs(v - want[i])).toBeLessThan(by));
+  const small = { ...base, width: 360, height: 640 };
+  /** nửa trái đỏ, nửa phải xanh dương, 1/4 trên xanh lá */
+  const tri = () => ff('-f', 'lavfi', '-i', 'color=red:s=360x640:r=30:d=2,drawbox=x=180:y=0:w=180:h=640:color=blue:t=fill,drawbox=x=0:y=0:w=360:h=160:color=lime:t=fill', '-pix_fmt', 'yuv420p', f('c.mp4'));
+  const box = { w: 1, h: 1, x: 0, y: 0, rotate: 0, flipH: false, flipV: false };
+
+  it('màu: ma trận đổi đúng màu, viền đen không bị sáng theo', () => {
+    // đổi chỗ đỏ và xanh dương, cộng thêm 0,2
+    ff(...editArgs({ ...base, clips: [{ ...vid, path: f('a.mp4'), matrix: 'smpte170m', color: [0, 0, 1, 0.2, 0, 1, 0, 0.2, 1, 0, 0, 0] }] }, f('out.mp4')));
+    near(pixel(0.5, 540, 960), [51, 51, 254]);
+    near(pixel(0.5, 540, 100), [0, 0, 0]);
+  }, 60000);
+
+  it('khung hình: lật, phóng, dời, xoay và nền', () => {
+    tri();
+    const shot = (over: object, backdrop: 'black' | 'white' | 'blur' = 'black') => ff(...editArgs({ ...small, clips: [{ ...vid, path: f('c.mp4'), audio: false, matrix: 'smpte170m', backdrop, box: { ...box, ...over } }] }, f('out.mp4')));
+    shot({ flipH: true });
+    near(pixel(0.5, 60, 400), [0, 0, 255]); near(pixel(0.5, 300, 400), [255, 0, 0]); near(pixel(0.5, 60, 60), [0, 255, 0]);
+    shot({ flipV: true });
+    near(pixel(0.5, 60, 600), [0, 255, 0]); near(pixel(0.5, 60, 60), [255, 0, 0]);
+    shot({ w: 2, h: 2, x: 0.5 }); // phóng gấp đôi, dời sang phải nửa khung: chỉ còn nửa trái
+    near(pixel(0.5, 20, 400), [255, 0, 0]); near(pixel(0.5, 340, 400), [255, 0, 0]);
+    shot({ w: 0.5, h: 0.5, x: 0.25, y: 0.25 }, 'white'); // thu nhỏ vào góc dưới phải
+    near(pixel(0.5, 40, 40), [255, 255, 255]); near(pixel(0.5, 200, 600), [255, 0, 0]); near(pixel(0.5, 340, 600), [0, 0, 255]);
+    shot({ rotate: 90 }); // xoay phải: phần trên quay sang bên phải
+    near(pixel(0.5, 180, 200), [255, 0, 0]); near(pixel(0.5, 180, 440), [0, 0, 255]); near(pixel(0.5, 340, 320), [0, 255, 0]);
+    shot({ w: 0.4, h: 0.4 }, 'blur');
+    expect(pixel(0.5, 180, 620)[1]).toBeLessThan(40); expect(Math.max(...pixel(0.5, 20, 500))).toBeGreaterThan(150);
+  }, 90000);
+
+  it('chuyển cảnh: đủ 8 kiểu, tổng độ dài giữ nguyên, đúng lúc', async () => {
+    const run = (kind: TransKind) => ff(...editArgs({ ...small, clips: [{ ...vid, path: f('a.mp4'), fit: 'cover', out: 1 }, { ...vid, path: f('b.mp4'), audio: false, out: 1, trans: { kind, duration: 0.6 } }, { ...vid, path: f('a.mp4'), fit: 'cover', in: 2, out: 3 }] }, f('out.mp4')));
+    for (const kind of ['black', 'white', 'slide', 'up', 'wipe', 'zoom', 'circle', 'fade'] as TransKind[]) {
+      run(kind);
+      expect((await probeMedia(f('out.mp4'))).duration).toBeCloseTo(3, 1);
+      const before = pixel(0.9, 180, 320), after = pixel(1.7, 180, 320), third = pixel(2.5, 180, 320);
+      expect(before[0]).toBeGreaterThan(200); expect(after[2]).toBeGreaterThan(200); expect(after[0]).toBeLessThan(60); expect(third[0]).toBeGreaterThan(200);
+      if (kind === 'fade') near(pixel(1.3, 180, 320), [127, 0, 127], 25);
+      if (kind === 'black') expect(Math.max(...pixel(1.13, 180, 320))).toBeLessThan(40);
+      if (kind === 'slide') { expect(pixel(1.3, 60, 320)[0]).toBeGreaterThan(200); expect(pixel(1.3, 300, 320)[2]).toBeGreaterThan(200); }
+    }
+  }, 120000);
+
+  it('phát ngược: khung cuối ra trước, đúng độ dài', async () => {
+    ff('-i', f('a.mp4'), '-i', f('b.mp4'), '-filter_complex', '[0:v]scale=180:320,setsar=1,fps=30,trim=duration=1[x];[1:v]fps=30,trim=duration=1[y];[x][y]concat=n=2:v=1', '-pix_fmt', 'yuv420p', f('d.mp4')); // đỏ rồi xanh
+    const c = { ...vid, path: f('d.mp4'), audio: false, out: 2, reverse: true, matrix: 'smpte170m' };
+    ff(...editArgs({ ...small, clips: [{ ...c, frames: await reverseFrames(c, f('nguoc'), 360, 640) }] }, f('out.mp4')));
+    expect((await probeMedia(f('out.mp4'))).duration).toBeCloseTo(2, 1);
+    near(pixel(0.3, 180, 320), [0, 0, 255]); near(pixel(1.7, 180, 320), [255, 0, 0]);
+  }, 60000);
+
+  it('chậm 0,25x và nhanh 4x vẫn khớp độ dài và có tiếng', async () => {
+    ff(...editArgs({ ...small, clips: [{ ...vid, path: f('a.mp4'), out: 0.5, speed: 0.25 }, { ...vid, path: f('a.mp4'), out: 2, speed: 4 }] }, f('out.mp4')));
+    expect((await probeMedia(f('out.mp4'))).duration).toBeCloseTo(2.5, 1);
+    expect(loud(0.5, 1.5)).toBeGreaterThan(-40); expect(loud(2.1, 2.4)).toBeGreaterThan(-40);
+  }, 60000);
+
+  it('nhạc nhỏ đi khi có giọng đọc rồi to lại', () => {
+    ff(...editArgs({ ...small, clips: [{ ...vid, path: f('b.mp4'), audio: false, out: 3 }], audio: [{ ...track, path: f('m.wav'), loop: true, dips: [[1.2, 1.8]] }] }, f('out.mp4')));
+    const full = loud(0.2, 0.7), low = loud(1.3, 1.7), back = loud(2.3, 2.8);
+    expect(full - low).toBeGreaterThan(9); expect(full - low).toBeLessThan(12); expect(Math.abs(full - back)).toBeLessThan(1);
   }, 60000);
 
   it('probeMedia từ chối tệp danh sách phát trỏ sang tệp khác', async () => {

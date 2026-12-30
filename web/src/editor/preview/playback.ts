@@ -38,6 +38,7 @@ export function photoTransform(motion: string, k: number, speed = 1): string {
     case 'pullOut': return `scale(${1 + amt - amt * e})`
     case 'pan': return `scale(${1.12 + amt / 3}) translateX(${(-5 + 10 * e) * speed}%)`
     case 'flyThrough': return `scale(${1 + amt * 2 * e * e}) translateY(${-2 * e}%)`
+    case 'still': return 'none'
     default: return `scale(${1 + amt * e})`
   }
 }
@@ -73,7 +74,7 @@ export function cardMotion(enter: 'pop' | 'slide' | 'fade', t: number, item: { s
   const kin = Math.min(1, Math.max(0, (t - item.start) / 0.45))
   const kout = Math.min(1, Math.max(0, (item.start + item.duration - t) / 0.25))
   const e = 1 - (1 - kin) ** 3
-  const opacity = Math.min(e, kout)
+  const opacity = Math.min(kin, kout) // tuyến tính, đúng như bộ lọc fade của bản xuất
   if (enter === 'pop') return { opacity, transform: `scale(${0.8 + 0.2 * e})` }
   if (enter === 'slide') return { opacity, transform: `translateY(${(1 - e) * 40}%)` }
   return { opacity, transform: 'none' }

@@ -59,6 +59,13 @@ export function trimItem(p: Project, ref: ItemRef, edge: 'start' | 'end', t: num
   const end = item.start + item.duration
   if (ref.track === 'scenes') {
     const v = item as Scene
+    if (v.kind === 'video' && v.reverse) {
+      // phát ngược: mép phải trên dòng thời gian là chỗ bắt đầu trong video gốc
+      const last = v.in + v.duration * v.speed
+      if (edge === 'start') return normalize(p, p.scenes.map((s) => (s.id === ref.id ? { ...v, duration: Math.max(MIN_DUR, end - t) } : s)))
+      const at = r6(Math.min(Math.max(0, last - (t - v.start) * v.speed), Math.max(v.in, last - MIN_DUR * v.speed)))
+      return normalize(p, p.scenes.map((s) => (s.id === ref.id ? { ...v, in: at, duration: (last - at) / v.speed } : s)))
+    }
     if (v.kind === 'video' && edge === 'start') {
       const last = v.in + v.duration * v.speed
       const at = r6(Math.min(Math.max(0, v.in + (t - v.start) * v.speed), Math.max(v.in, last - MIN_DUR * v.speed)))
@@ -98,7 +105,9 @@ export function splitAt(p: Project, ref: ItemRef, t: number): Project {
     } else {
       first = { ...s, duration: local }
       second = { ...s, id: uid('sc_'), duration: s.duration - local }
-      if (second.kind === 'video') second.in = r6(second.in + local * second.speed)
+      if ('trans' in second) second.trans = undefined // chuyển cảnh thuộc về đầu cảnh cũ, chỗ vừa cắt thì liền
+      if (first.kind === 'video' && first.reverse) first.in = r6(first.in + (s.duration - local) * first.speed)
+      else if (second.kind === 'video') second.in = r6(second.in + local * second.speed)
     }
     const idx = p.scenes.findIndex((x) => x.id === s.id)
     return normalize(p, [...p.scenes.slice(0, idx), first, second, ...p.scenes.slice(idx + 1)])
@@ -128,6 +137,16 @@ export function removeItems(p: Project, refs: ItemRef[]): Project {
     audio: p.audio.filter((i) => !ids('audio').has(i.id)),
   }
   return sc.size ? normalize(next, p.scenes.filter((s) => !sc.has(s.id))) : next
+}
+
+/** Dán bản sao: cảnh vào ngay sau cảnh đang ở t; lớp khác bắt đầu từ t, giữ khoảng cách giữa chúng. */
+export function pasteItems(p: Project, list: { track: Track; item: AnyItem }[], t: number): { project: Project; refs: ItemRef[] } {
+  const copies = list.map((c) => ({ track: c.track, item: { ...structuredClone(c.item), id: uid(c.track === 'scenes' ? 'sc_' : 'it_') } }))
+  const scenes = copies.filter((c) => c.track === 'scenes').map((c) => c.item as Scene), layers = copies.filter((c) => c.track !== 'scenes')
+  const at = sceneAt(p, t), idx = at ? p.scenes.indexOf(at) + 1 : p.scenes.length, first = Math.min(...layers.map((c) => c.item.start))
+  let next: Project = scenes.length ? normalize(p, [...p.scenes.slice(0, idx), ...scenes, ...p.scenes.slice(idx)]) : p
+  for (const c of layers) next = { ...next, [c.track]: [...itemsOf(next, c.track), { ...c.item, start: r6(t + c.item.start - first) }] }
+  return { project: next, refs: copies.map((c) => ({ track: c.track, id: c.item.id })) }
 }
 
 export function duplicateItem(p: Project, ref: ItemRef): Project {

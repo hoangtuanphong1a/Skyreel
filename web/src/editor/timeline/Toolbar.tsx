@@ -1,4 +1,4 @@
-import { CurrencyCircleDollar, Cursor, Magnet, MagnifyingGlassMinus, MagnifyingGlassPlus, Path, Polygon, Scissors, Storefront, Trash } from '@phosphor-icons/react'
+import { CurrencyCircleDollar, Cursor, Magnet, MagnifyingGlassMinus, MagnifyingGlassPlus, Path, Polygon, Scissors, Smiley, Sparkle, Storefront, TextT, Trash } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
 import { uid } from '../../api/db'
 import type { TextItem } from '../../api/types'
@@ -6,8 +6,10 @@ import { useT } from '../../i18n'
 import { cx } from '../../lib/format'
 import { Tooltip } from '../../ui/Tooltip'
 import { useEditor } from '../store'
+import { openSource } from '../layout'
+import { addCard } from '../source/actions'
 import { projectDuration } from '../timeline'
-import { useUi } from '../uiStore'
+import { useSceneTools } from '../tools'
 
 const ZMIN = 20
 const ZMAX = 400
@@ -39,8 +41,13 @@ export function Toolbar() {
   const hasSel = useEditor((s) => s.selection.length > 0)
   const hasScene = useEditor((s) => !!s.project?.scenes.length)
   const hasMap = useEditor((s) => !!s.project?.scenes.some((x) => x.kind === 'map'))
-  const setUi = useUi((s) => s.set)
   const ed = useEditor.getState
+  const tools = useSceneTools()
+  const addText = () => {
+    let id = ''
+    ed().apply((p) => { const r = addCard(p, 'bare', t('editor.quick.textSample'), ed().playhead); id = r.id; return r.project }, 'Thêm chữ')
+    ed().select([{ track: 'texts', id }])
+  }
 
   const addPrice = () => {
     const { project, playhead, apply, select } = ed()
@@ -67,11 +74,18 @@ export function Toolbar() {
       <Tool label={t('editor.tool.delete')} disabled={!hasSel} onClick={() => ed().removeSelected()}><Trash size={15} /></Tool>
       <span className="mx-1.5 h-[18px] w-px bg-line-strong" />
       <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+        <div className="flex shrink-0 items-center gap-0.5">
+          {tools.map((x) => <Tool key={x.id} label={x.label} pressed={x.pressed} disabled={x.disabled} onClick={x.run}>{x.icon}</Tool>)}
+        </div>
+        <span className="mx-1 h-[18px] w-px shrink-0 bg-line-strong" />
+        <Quick icon={<TextT size={13} />} label={t('editor.quick.text')} onClick={addText} />
+        <Quick icon={<Smiley size={13} />} label={t('editor.panel.stickers')} onClick={() => openSource({ sourceTab: 'stickers' })} />
+        <Quick icon={<Sparkle size={13} />} label={t('editor.panel.effects')} onClick={() => openSource({ sourceTab: 'effects' })} />
         <Quick icon={<CurrencyCircleDollar size={13} />} label={t('editor.quick.price')} onClick={addPrice} />
         {hasMap && <>
-          <Quick icon={<Path size={13} />} label={t('editor.quick.route')} onClick={() => setUi({ sourceTab: 'map', routePicking: true, drawing: false })} />
-          <Quick icon={<Polygon size={13} />} label={t('editor.quick.plot')} onClick={() => setUi({ sourceTab: 'map', drawing: true, routePicking: false })} />
-          <Quick icon={<Storefront size={13} />} label={t('editor.quick.amenities')} onClick={() => setUi({ sourceTab: 'map', amenitiesOpen: true })} />
+          <Quick icon={<Path size={13} />} label={t('editor.quick.route')} onClick={() => openSource({ sourceTab: 'map', routePicking: true, drawing: false })} />
+          <Quick icon={<Polygon size={13} />} label={t('editor.quick.plot')} onClick={() => openSource({ sourceTab: 'map', drawing: true, routePicking: false })} />
+          <Quick icon={<Storefront size={13} />} label={t('editor.quick.amenities')} onClick={() => openSource({ sourceTab: 'map', amenitiesOpen: true })} />
         </>}
       </div>
       <span className="flex-1" />
